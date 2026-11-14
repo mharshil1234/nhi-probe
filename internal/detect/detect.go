@@ -57,9 +57,11 @@ func Match(line string, ctx Context) []Finding {
 	return defaultRegistry.Match(line, ctx)
 }
 
-func regexFindings(provider, expression, endpoint, line string) []Finding {
-	pattern := regexp.MustCompile(expression)
+func regexFindings(provider string, pattern *regexp.Regexp, endpoint, line string) []Finding {
 	matches := pattern.FindAllString(line, -1)
+	if len(matches) == 0 {
+		return nil
+	}
 	findings := make([]Finding, 0, len(matches))
 	for _, value := range matches {
 		findings = append(findings, finding(provider, value, endpoint))

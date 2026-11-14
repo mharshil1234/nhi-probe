@@ -1,5 +1,9 @@
 package detect
 
+import "regexp"
+
+var awsPattern = regexp.MustCompile(`AKIA[A-Z0-9]{16}`)
+
 type awsDetector struct{}
 
 func (awsDetector) Name() string {
@@ -7,7 +11,7 @@ func (awsDetector) Name() string {
 }
 
 func (awsDetector) Match(line string, _ Context) []Finding {
-	return regexFindings("aws_access_key", `AKIA[A-Z0-9]{16}`, "https://sts.amazonaws.com/", line)
+	return regexFindings("aws_access_key", awsPattern, "https://sts.amazonaws.com/", line)
 }
 
 func init() {

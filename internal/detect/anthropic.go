@@ -1,5 +1,9 @@
 package detect
 
+import "regexp"
+
+var anthropicPattern = regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]{20,}`)
+
 type anthropicDetector struct{}
 
 func (anthropicDetector) Name() string {
@@ -7,7 +11,7 @@ func (anthropicDetector) Name() string {
 }
 
 func (anthropicDetector) Match(line string, _ Context) []Finding {
-	return regexFindings("anthropic", `sk-ant-[A-Za-z0-9_-]{20,}`, "https://api.anthropic.com/v1/models", line)
+	return regexFindings("anthropic", anthropicPattern, "https://api.anthropic.com/v1/models", line)
 }
 
 func init() {

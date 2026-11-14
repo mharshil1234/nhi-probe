@@ -1,5 +1,9 @@
 package detect
 
+import "regexp"
+
+var githubPattern = regexp.MustCompile(`(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})`)
+
 type githubDetector struct{}
 
 func (githubDetector) Name() string {
@@ -7,7 +11,7 @@ func (githubDetector) Name() string {
 }
 
 func (githubDetector) Match(line string, _ Context) []Finding {
-	return regexFindings("github_pat", `(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})`, "https://api.github.com/user", line)
+	return regexFindings("github_pat", githubPattern, "https://api.github.com/user", line)
 }
 
 func init() {
