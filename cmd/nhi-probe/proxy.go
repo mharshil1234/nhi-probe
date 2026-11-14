@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -27,6 +28,7 @@ func runProxy(ctx context.Context, args []string) error {
 	session := flags.String("session", "", "session id recorded on events")
 	eventsPath := flags.String("events", "", "append recorded events as JSONL to this path")
 	includeEnv := flags.Bool("include-env", false, "fingerprint credentials in this process environment")
+	upstreamConns := flags.Int("upstream-conns", defaultUpstreamConns, "idle upstream connections kept per host (http mode)")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("parse proxy flags: %w", err)
 	}
@@ -51,10 +53,23 @@ func runProxy(ctx context.Context, args []string) error {
 	case "stdio":
 		return runStdioProxy(ctx, opts, *command)
 	case "http":
-		return runHTTPProxy(ctx, opts, *upstream, *listen)
+		return runHTTPProxy(ctx, opts, *upstream, *listen, *upstreamConns)
 	default:
 		return fmt.Errorf("unknown mode %q: %w", *mode, errUsage)
 	}
+}
+
+const defaultUpstreamConns = 1024
+
+func upstreamClient(conns int) *http.Client {
+	if conns <= 0 {
+		conns = defaultUpstreamConns
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConns = conns
+	transport.MaxIdleConnsPerHost = conns
+	transport.IdleConnTimeout = 90 * time.Second
+	return &http.Client{Transport: transport}
 }
 
 func eventSink(path string) (func(event.Event) error, func(), error) {
@@ -65,6 +80,7 @@ func eventSink(path string) (func(event.Event) error, func(), error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("open events file %s: %w", path, err)
 	}
+	buffered := bufio.NewWriterSize(file, 1<<20)
 	var mu sync.Mutex
 	emit := func(e event.Event) error {
 		encoded, marshalErr := event.Marshal(e)
@@ -73,12 +89,17 @@ func eventSink(path string) (func(event.Event) error, func(), error) {
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		if _, writeErr := file.Write(append(encoded, '\n')); writeErr != nil {
+		if _, writeErr := buffered.Write(append(encoded, '\n')); writeErr != nil {
 			return fmt.Errorf("write event: %w", writeErr)
 		}
 		return nil
 	}
-	return emit, func() { _ = file.Close() }, nil
+	return emit, func() {
+		mu.Lock()
+		defer mu.Unlock()
+		_ = buffered.Flush()
+		_ = file.Close()
+	}, nil
 }
 
 func runStdioProxy(ctx context.Context, opts proxy.Options, command string) error {
@@ -118,12 +139,12 @@ func runStdioProxy(ctx context.Context, opts proxy.Options, command string) erro
 	return nil
 }
 
-func runHTTPProxy(ctx context.Context, opts proxy.Options, upstream, listen string) error {
+func runHTTPProxy(ctx context.Context, opts proxy.Options, upstream, listen string, upstreamConns int) error {
 	if upstream == "" {
 		return fmt.Errorf("http mode needs -upstream: %w", errUsage)
 	}
 
-	handler, err := proxy.NewHTTP(opts, upstream, nil)
+	handler, err := proxy.NewHTTP(opts, upstream, upstreamClient(upstreamConns))
 	if err != nil {
 		return err
 	}
