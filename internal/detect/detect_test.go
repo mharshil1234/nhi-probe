@@ -18,6 +18,7 @@ func TestMatchProviders(t *testing.T) {
 		{name: "OpenAI", line: "sk-12345678901234567890", provider: "openai"},
 		{name: "Anthropic", line: "sk" + "-ant-12345678901234567890", provider: "anthropic"},
 		{name: "AWS access key", line: "AK" + "IA1234567890ABCDEF", provider: "aws_access_key"},
+		{name: "Google service account JSON", line: `{"type":"service_account","private_key_id":"fake-key-id-1234567890","private_key":"fake-private-key-material"}`, provider: "google_service_account_key"},
 		{name: "Azure OpenAI env", line: "AZURE_OPENAI_API_KEY=fake-azure-openai-key-value", ctx: Context{EnvVar: "AZURE_OPENAI_API_KEY"}, provider: "azure_openai"},
 		{name: "Azure OpenAI host", line: "fake-azure-openai-key-value", ctx: Context{Host: "example.openai.azure.com"}, provider: "azure_openai"},
 		{name: "Azure Foundry env", line: "fake-foundry-key-value", ctx: Context{EnvVar: "AZURE_AI_FOUNDRY_KEY"}, provider: "azure_openai"},
@@ -52,17 +53,17 @@ func TestMatchProviders(t *testing.T) {
 	}
 }
 
-func TestMatchRequiresAzureContext(t *testing.T) {
-	if findings := Match("fake-azure-openai-key-value", Context{}); len(findings) != 0 {
-		t.Errorf("Match() = %+v, want no match without Azure context", findings)
-	}
-}
-
-func TestDetectorNames(t *testing.T) {
+func TestRegisteredDetectorsHaveNames(t *testing.T) {
 	for _, detector := range defaultRegistry.detectors {
 		if detector.Name() == "" {
 			t.Error("registered detector has an empty name")
 		}
+	}
+}
+
+func TestMatchRequiresAzureContext(t *testing.T) {
+	if findings := Match("fake-azure-openai-key-value", Context{}); len(findings) != 0 {
+		t.Errorf("Match() = %+v, want no match without Azure context", findings)
 	}
 }
 
