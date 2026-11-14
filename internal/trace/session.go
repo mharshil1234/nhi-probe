@@ -1,8 +1,8 @@
 package trace
 
 import (
-	"sort"
 	"strings"
+	"time"
 
 	"github.com/mharshil1234/nhi-probe/internal/adapter"
 	"github.com/mharshil1234/nhi-probe/internal/event"
@@ -16,9 +16,21 @@ const (
 
 type session struct {
 	id        string
-	calls     []event.Event
+	calls     map[callKey]*callCount
 	delegated map[string]delegationEdge
 	agents    map[string]bool
+}
+
+type callKey struct {
+	agent  string
+	target string
+	nhi    string
+}
+
+type callCount struct {
+	calls     int
+	firstSeen time.Time
+	lastSeen  time.Time
 }
 
 type delegationEdge struct {
@@ -29,6 +41,7 @@ type delegationEdge struct {
 func newSession(id string) *session {
 	return &session{
 		id:        id,
+		calls:     make(map[callKey]*callCount),
 		delegated: make(map[string]delegationEdge),
 		agents:    make(map[string]bool),
 	}
@@ -37,7 +50,19 @@ func newSession(id string) *session {
 func (s *session) observe(e event.Event) {
 	switch e.Kind {
 	case adapter.KindToolCall:
-		s.calls = append(s.calls, e)
+		key := callKey{agent: e.Agent, target: e.Target, nhi: e.NHI}
+		seen, ok := s.calls[key]
+		if !ok {
+			s.calls[key] = &callCount{calls: 1, firstSeen: e.TS, lastSeen: e.TS}
+		} else {
+			seen.calls++
+			if e.TS.Before(seen.firstSeen) {
+				seen.firstSeen = e.TS
+			}
+			if e.TS.After(seen.lastSeen) {
+				seen.lastSeen = e.TS
+			}
+		}
 		s.agents[e.Agent] = true
 	case adapter.KindDelegation:
 		to := strings.TrimPrefix(e.Target, "agent:")
@@ -74,31 +99,24 @@ func (s *session) chain(agent string) ([]string, bool) {
 }
 
 func (s *session) resolve(wiring *scan.Result, into *table) {
-	sort.SliceStable(s.calls, func(i, j int) bool {
-		if !s.calls[i].TS.Equal(s.calls[j].TS) {
-			return s.calls[i].TS.Before(s.calls[j].TS)
-		}
-		return s.calls[i].Span < s.calls[j].Span
-	})
-
-	for _, call := range s.calls {
-		chain, inferred := s.chain(call.Agent)
-		target := qualify(call, wiring)
+	for key, seen := range s.calls {
+		chain, inferred := s.chain(key.agent)
+		target := qualify(key.agent, key.target, wiring)
 		path := strings.Join(append(append([]string{}, chain...), target), pathSeparator)
 
-		nhi, use := identify(call, wiring)
+		nhi, use := identify(key.agent, key.nhi, wiring)
 		if nhi == "" {
 			continue
 		}
 
 		into.add(Edge{
 			NHI:       nhi,
-			Agent:     call.Agent,
+			Agent:     key.agent,
 			Path:      path,
 			Use:       use,
-			Calls:     1,
-			FirstSeen: call.TS,
-			LastSeen:  call.TS,
+			Calls:     seen.calls,
+			FirstSeen: seen.firstSeen,
+			LastSeen:  seen.lastSeen,
 			Inferred:  inferred,
 		})
 
@@ -108,21 +126,21 @@ func (s *session) resolve(wiring *scan.Result, into *table) {
 				Agent:     upstream,
 				Path:      path,
 				Use:       UseDelegated,
-				Calls:     1,
-				FirstSeen: call.TS,
-				LastSeen:  call.TS,
+				Calls:     seen.calls,
+				FirstSeen: seen.firstSeen,
+				LastSeen:  seen.lastSeen,
 				Inferred:  inferred,
 			})
 		}
 	}
 }
 
-func identify(call event.Event, wiring *scan.Result) (string, Use) {
-	if call.NHI != "" {
-		return "fp:" + call.NHI, UseDirect
+func identify(agent, nhi string, wiring *scan.Result) (string, Use) {
+	if nhi != "" {
+		return "fp:" + nhi, UseDirect
 	}
 	for _, w := range wiring.Wirings {
-		if w.Agent != call.Agent || w.EnvVar == "" {
+		if w.Agent != agent || w.EnvVar == "" {
 			continue
 		}
 		return "env:" + w.EnvVar, UseImplicit
@@ -130,13 +148,12 @@ func identify(call event.Event, wiring *scan.Result) (string, Use) {
 	return "", UseImplicit
 }
 
-func qualify(call event.Event, wiring *scan.Result) string {
-	target := call.Target
+func qualify(agent, target string, wiring *scan.Result) string {
 	if !strings.HasPrefix(target, "mcp:") || strings.Contains(strings.TrimPrefix(target, "mcp:"), "/") {
 		return target
 	}
 	tool := strings.TrimPrefix(target, "mcp:")
-	if server, ok := wiring.ServerFor(call.Agent, tool); ok && server != "" {
+	if server, ok := wiring.ServerFor(agent, tool); ok && server != "" {
 		return "mcp:" + server + "/" + tool
 	}
 	return target
