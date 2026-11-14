@@ -59,7 +59,10 @@ func runProxy(ctx context.Context, args []string) error {
 	}
 }
 
-const defaultUpstreamConns = 1024
+const (
+	defaultUpstreamConns = 1024
+	flushInterval        = 250 * time.Millisecond
+)
 
 func upstreamClient(conns int) *http.Client {
 	if conns <= 0 {
@@ -94,7 +97,28 @@ func eventSink(path string) (func(event.Event) error, func(), error) {
 		}
 		return nil
 	}
+	done := make(chan struct{})
+	var flushing sync.WaitGroup
+	flushing.Add(1)
+	go func() {
+		defer flushing.Done()
+		ticker := time.NewTicker(flushInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				mu.Lock()
+				_ = buffered.Flush()
+				mu.Unlock()
+			case <-done:
+				return
+			}
+		}
+	}()
+
 	return emit, func() {
+		close(done)
+		flushing.Wait()
 		mu.Lock()
 		defer mu.Unlock()
 		_ = buffered.Flush()
