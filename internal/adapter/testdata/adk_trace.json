@@ -1,0 +1,241 @@
+{
+ "projectId": "fixture-project-000000000000",
+ "traceId": "00000000000000000000000000000000",
+ "spans": [
+  {
+   "spanId": "0000000000000000001",
+   "kind": "RPC_SERVER",
+   "name": "POST /run_sse",
+   "startTime": "2026-11-14T15:22:37.071158016Z",
+   "endTime": "2026-11-14T15:24:02.469024836Z",
+   "labels": {
+    "url.scheme": "http",
+    "http.response.status_code": "200",
+    "http.request.method": "POST",
+    "gcp.project_id": "fixture-project-000000000000",
+    "server.address": "127.0.0.1",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "network.protocol.version": "1.1",
+    "/http/route": "/run_sse",
+    "server.port": "8000",
+    "url.path": "/run_sse"
+   }
+  },
+  {
+   "spanId": "00000000000000000002",
+   "name": "fastapi.dependencies",
+   "startTime": "2026-11-14T15:22:37.074298956Z",
+   "endTime": "2026-11-14T15:22:37.074562665Z",
+   "parentSpanId": "0000000000000000001",
+   "labels": {
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gcp.project_id": "fixture-project-000000000000",
+    "code.function.name": "google.adk.cli.api_server.ApiServer._register_production_endpoints.<locals>.run_agent_sse"
+   }
+  },
+  {
+   "spanId": "0000000000000000003",
+   "name": "fastapi.endpoint",
+   "startTime": "2026-11-14T15:22:37.074697977Z",
+   "endTime": "2026-11-14T15:22:37.080671748Z",
+   "parentSpanId": "0000000000000000001",
+   "labels": {
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "code.function.name": "google.adk.cli.api_server.ApiServer._register_production_endpoints.<locals>.run_agent_sse",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "0000000000000000004",
+   "name": "invoke_workflow root_agent",
+   "startTime": "2026-11-14T15:22:37.121603612Z",
+   "endTime": "2026-11-14T15:24:02.468382312Z",
+   "parentSpanId": "0000000000000000001",
+   "labels": {
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.workflow.name": "root_agent",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.operation.name": "invoke_workflow"
+   }
+  },
+  {
+   "spanId": "0000000000000000005",
+   "name": "invoke_agent root_agent",
+   "startTime": "2026-11-14T15:22:37.136024822Z",
+   "endTime": "2026-11-14T15:23:43.272865464Z",
+   "parentSpanId": "0000000000000000004",
+   "labels": {
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.agent.name": "root_agent",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.agent.description": "Supervisor agent that delegates GitHub tasks.",
+    "gen_ai.operation.name": "invoke_agent"
+   }
+  },
+  {
+   "spanId": "0000000000000000006",
+   "name": "generate_content gemini-3.8-flash",
+   "startTime": "2026-11-14T15:22:37.195344246Z",
+   "endTime": "2026-11-14T15:23:43.206539225Z",
+   "parentSpanId": "0000000000000000005",
+   "labels": {
+    "gen_ai.usage.input_tokens": "339",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.usage.reasoning.output_tokens": "119",
+    "gen_ai.agent.name": "root_agent",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000002",
+    "gen_ai.operation.name": "generate_content",
+    "gen_ai.usage.output_tokens": "141",
+    "gen_ai.provider.name": "gcp.vertex_ai",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.tool.definitions": "[{\"name\":\"transfer_to_agent\",\"description\":\"Transfer the query to another agent.\\n\\nUse this tool to hand off control to another agent that is more suitable to\\nanswer the user's query according to the agent's descriptio ...[tool definitions elided for fixture]",
+    "gcp.vertex.agent.invocation_id": "e-00000000-0000-4000-8000-000000000001",
+    "gen_ai.request.model": "gemini-3.8-flash",
+    "gen_ai.response.finish_reasons": "stop"
+   }
+  },
+  {
+   "spanId": "00000000000000000007",
+   "name": "execute_tool transfer_to_agent",
+   "startTime": "2026-11-14T15:23:43.258780146Z",
+   "endTime": "2026-11-14T15:23:43.261725399Z",
+   "parentSpanId": "0000000000000000005",
+   "labels": {
+    "gen_ai.agent.name": "root_agent",
+    "gen_ai.tool.name": "transfer_to_agent",
+    "gen_ai.tool.type": "TransferToAgentTool",
+    "gen_ai.tool.description": "Transfer the query to another agent.\n\nUse this tool to hand off control to another agent that is more suitable to\nanswer the user's query according to the agent's description.\n\nArgs:\n  agent_name: the agent name to transfer to.",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.tool.call.id": "call_0000000000000001",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000003",
+    "gen_ai.operation.name": "execute_tool",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0"
+   }
+  },
+  {
+   "spanId": "00000000000000000008",
+   "name": "invoke_agent coder_agent",
+   "startTime": "2026-11-14T15:23:43.274260143Z",
+   "endTime": "2026-11-14T15:24:02.467687989Z",
+   "parentSpanId": "0000000000000000004",
+   "labels": {
+    "gen_ai.agent.description": "An agent that interacts with GitHub through MCP.",
+    "gen_ai.agent.name": "coder_agent",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.operation.name": "invoke_agent",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "spanId": "0000000000000000009",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send initialize",
+   "startTime": "2026-11-14T15:23:43.304824321Z",
+   "endTime": "2026-11-14T15:23:49.929998142Z",
+   "parentSpanId": "00000000000000000008",
+   "labels": {
+    "gcp.project_id": "fixture-project-000000000000",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "jsonrpc.request.id": "1",
+    "mcp.method.name": "initialize"
+   }
+  },
+  {
+   "spanId": "0000000000000000010",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send tools/list",
+   "startTime": "2026-11-14T15:23:49.931385662Z",
+   "endTime": "2026-11-14T15:23:52.990916074Z",
+   "parentSpanId": "00000000000000000008",
+   "labels": {
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "jsonrpc.request.id": "2",
+    "mcp.method.name": "tools/list",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "00000000000000000011",
+   "name": "generate_content gemini-3.8-flash",
+   "startTime": "2026-11-14T15:23:52.995974147Z",
+   "endTime": "2026-11-14T15:23:57.287722979Z",
+   "parentSpanId": "00000000000000000008",
+   "labels": {
+    "gen_ai.response.finish_reasons": "stop",
+    "gcp.vertex.agent.invocation_id": "e-00000000-0000-4000-8000-000000000001",
+    "gen_ai.provider.name": "gcp.vertex_ai",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.usage.reasoning.output_tokens": "142",
+    "gen_ai.usage.output_tokens": "190",
+    "gen_ai.agent.name": "coder_agent",
+    "gen_ai.request.model": "gemini-3.8-flash",
+    "gen_ai.operation.name": "generate_content",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.usage.input_tokens": "3601",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000004",
+    "gen_ai.tool.definitions": "[{\"name\":\"transfer_to_agent\",\"description\":\"Transfer the query to another agent.\\n\\nUse this tool to hand off control to another agent that is more suitable to\\nanswer the user's query according to the agent's descriptio ...[tool definitions elided for fixture]",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0"
+   }
+  },
+  {
+   "spanId": "0000000000000000012",
+   "name": "execute_tool issue_write",
+   "startTime": "2026-11-14T15:23:57.339190627Z",
+   "endTime": "2026-11-14T15:23:59.430274098Z",
+   "parentSpanId": "00000000000000000008",
+   "labels": {
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.operation.name": "execute_tool",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.tool.description": "Create a new or update an existing issue in a GitHub repository.",
+    "gen_ai.tool.call.id": "call_0000000000000002",
+    "gen_ai.tool.name": "issue_write",
+    "gen_ai.agent.name": "coder_agent",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000005",
+    "gen_ai.tool.type": "McpTool"
+   }
+  },
+  {
+   "spanId": "0000000000000000013",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send tools/call issue_write",
+   "startTime": "2026-11-14T15:23:57.340833519Z",
+   "endTime": "2026-11-14T15:23:59.428545771Z",
+   "parentSpanId": "0000000000000000012",
+   "labels": {
+    "jsonrpc.request.id": "3",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "mcp.method.name": "tools/call",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "0000000000000000014",
+   "name": "generate_content gemini-3.8-flash",
+   "startTime": "2026-11-14T15:23:59.443388859Z",
+   "endTime": "2026-11-14T15:24:02.405247333Z",
+   "parentSpanId": "00000000000000000008",
+   "labels": {
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.agent.name": "coder_agent",
+    "gen_ai.operation.name": "generate_content",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.response.finish_reasons": "stop",
+    "gen_ai.provider.name": "gcp.vertex_ai",
+    "gcp.vertex.agent.invocation_id": "e-00000000-0000-4000-8000-000000000001",
+    "gen_ai.usage.input_tokens": "3827",
+    "gen_ai.tool.definitions": "[{\"name\":\"transfer_to_agent\",\"description\":\"Transfer the query to another agent.\\n\\nUse this tool to hand off control to another agent that is more suitable to\\nanswer the user's query according to the agent's descriptio ...[tool definitions elided for fixture]",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.usage.output_tokens": "97",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000006",
+    "gen_ai.request.model": "gemini-3.8-flash",
+    "gen_ai.usage.reasoning.output_tokens": "53",
+    "gen_ai.usage.cache_read.input_tokens": "1941"
+   }
+  }
+ ]
+}
