@@ -1,0 +1,6 @@
+.env
+*.key
+*.pem
+captures/raw/
+*.log
+/nhi-probe
