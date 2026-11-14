@@ -1,0 +1,126 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/mharshil1234/nhi-probe/internal/adapter"
+	adkadapter "github.com/mharshil1234/nhi-probe/internal/adapter/adk"
+	codexadapter "github.com/mharshil1234/nhi-probe/internal/adapter/codex"
+	"github.com/mharshil1234/nhi-probe/internal/adapter/proxylog"
+	"github.com/mharshil1234/nhi-probe/internal/scan"
+	adkscan "github.com/mharshil1234/nhi-probe/internal/scan/adk"
+	codexscan "github.com/mharshil1234/nhi-probe/internal/scan/codex"
+	"github.com/mharshil1234/nhi-probe/internal/trace"
+)
+
+func runTrace(ctx context.Context, args []string) error {
+	flags := flag.NewFlagSet("trace", flag.ContinueOnError)
+	codexSessions := flags.String("codex-session", "", "comma separated Codex rollout JSONL files")
+	adkTraces := flags.String("adk-trace", "", "comma separated ADK Cloud Trace JSON files")
+	proxyLogs := flags.String("proxy-events", "", "comma separated proxy event JSONL files")
+	codexConfig := flags.String("codex-config", "", "path to a Codex config.toml for credential wiring")
+	adkSources := flags.String("adk-source", "", "comma separated ADK agent source files for credential wiring")
+	workers := flags.Int("workers", trace.DefaultWorkers, "workers per pipeline stage")
+	buffer := flags.Int("buffer", trace.DefaultBuffer, "bounded channel capacity per stage")
+	asJSON := flags.Bool("json", false, "emit JSON instead of a table")
+	if err := flags.Parse(args); err != nil {
+		return fmt.Errorf("parse trace flags: %w", err)
+	}
+
+	wiring := &scan.Result{}
+	add := func(w scan.Wiring) error {
+		wiring.Add(w)
+		return nil
+	}
+	if *codexConfig != "" {
+		if err := codexscan.New().Parse(ctx, *codexConfig, add); err != nil {
+			return err
+		}
+	}
+	for _, path := range splitList(*adkSources) {
+		if err := adkscan.New().Parse(ctx, path, add); err != nil {
+			return err
+		}
+	}
+	wiring.Sort()
+
+	var sources []adapter.Source
+	for _, path := range splitList(*codexSessions) {
+		sources = append(sources, codexadapter.New(path))
+	}
+	for _, path := range splitList(*adkTraces) {
+		sources = append(sources, adkadapter.New(path))
+	}
+	for _, path := range splitList(*proxyLogs) {
+		sources = append(sources, proxylog.New(path))
+	}
+	if len(sources) == 0 {
+		return fmt.Errorf("no sources given: %w", errUsage)
+	}
+
+	graph, err := trace.New(trace.Config{Workers: *workers, Buffer: *buffer}, wiring, sources...).Run(ctx)
+	if err != nil {
+		return err
+	}
+
+	if *asJSON {
+		encoder := json.NewEncoder(os.Stdout)
+		encoder.SetIndent("", "  ")
+		if encodeErr := encoder.Encode(graph); encodeErr != nil {
+			return fmt.Errorf("encode graph: %w", encodeErr)
+		}
+	} else if err := printGraph(graph); err != nil {
+		return err
+	}
+
+	if graph.Partial {
+		fmt.Fprintln(os.Stderr, "\ninterrupted: output above is partial but valid")
+	}
+	return nil
+}
+
+func printGraph(graph trace.Graph) error {
+	writer := tabwriter.NewWriter(os.Stdout, 0, 8, 2, ' ', 0)
+	fmt.Fprintln(writer, "NHI\tAGENT\tUSE\tCALLS\tINFERRED\tFIRST SEEN\tPATH")
+	for _, e := range graph.Edges {
+		fmt.Fprintf(writer, "%s\t%s\t%s\t%d\t%t\t%s\t%s\n",
+			e.NHI, e.Agent, e.Use, e.Calls, e.Inferred, e.FirstSeen.Format("15:04:05"), e.Path)
+	}
+	if err := writer.Flush(); err != nil {
+		return fmt.Errorf("write edge table: %w", err)
+	}
+
+	if len(graph.Risks) > 0 {
+		fmt.Println()
+		riskWriter := tabwriter.NewWriter(os.Stdout, 0, 8, 2, ' ', 0)
+		fmt.Fprintln(riskWriter, "RISK\tSEVERITY\tNHI\tAGENTS\tDETAIL")
+		for _, r := range graph.Risks {
+			fmt.Fprintf(riskWriter, "%s\t%s\t%s\t%s\t%s\n",
+				r.Kind, r.Severity, r.NHI, strings.Join(r.Agents, ","), r.Detail)
+		}
+		if err := riskWriter.Flush(); err != nil {
+			return fmt.Errorf("write risk table: %w", err)
+		}
+	}
+
+	fmt.Fprintf(os.Stderr, "\n%d edge(s), %d risk(s) from %d session(s) and %d event(s)\n",
+		len(graph.Edges), len(graph.Risks), graph.Sessions, graph.Events)
+	return nil
+}
+
+func splitList(value string) []string {
+	var out []string
+	for _, part := range strings.Split(value, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}

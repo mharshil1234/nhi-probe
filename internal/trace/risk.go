@@ -3,6 +3,7 @@ package trace
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/mharshil1234/nhi-probe/internal/scan"
 )
@@ -15,7 +16,10 @@ const (
 	SeverityLow    Severity = "low"
 )
 
-const sharedAgentThreshold = 3
+const (
+	sharedAgentThreshold = 3
+	fingerprintPrefix    = "fp:"
+)
 
 type RiskKind string
 
@@ -120,7 +124,11 @@ func unusedRisks(edges []Edge, wiring *scan.Result) []Risk {
 
 func unwiredRisks(edges []Edge, wiring *scan.Result) []Risk {
 	wired := make(map[string]map[string]bool)
+	fingerprinted := false
 	for _, w := range wiring.Wirings {
+		if w.Fingerprint != "" {
+			fingerprinted = true
+		}
 		nhi := wiringNHI(w)
 		if nhi == "" {
 			continue
@@ -134,6 +142,9 @@ func unwiredRisks(edges []Edge, wiring *scan.Result) []Risk {
 	seen := make(map[string]bool)
 	for _, e := range edges {
 		if e.Use == UseDelegated {
+			continue
+		}
+		if strings.HasPrefix(e.NHI, fingerprintPrefix) && !fingerprinted {
 			continue
 		}
 		key := e.NHI + "\x00" + e.Agent
@@ -160,7 +171,7 @@ func unwiredRisks(edges []Edge, wiring *scan.Result) []Risk {
 
 func wiringNHI(w scan.Wiring) string {
 	if w.Fingerprint != "" {
-		return "fp:" + w.Fingerprint
+		return fingerprintPrefix + w.Fingerprint
 	}
 	if w.EnvVar != "" {
 		return "env:" + w.EnvVar

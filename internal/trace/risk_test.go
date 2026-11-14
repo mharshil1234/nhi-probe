@@ -1,0 +1,52 @@
+package trace
+
+import (
+	"testing"
+
+	"github.com/mharshil1234/nhi-probe/internal/scan"
+)
+
+func TestUnwiredRiskSkipsUnmatchableFingerprints(t *testing.T) {
+	wiring := &scan.Result{}
+	wiring.Add(scan.Wiring{Agent: "coder_agent", Server: "github", EnvVar: "GITHUB_PAT_CODER"})
+
+	edges := []Edge{{NHI: "fp:291c139d9921", Agent: "coder_agent", Use: UseDirect, Calls: 1}}
+	if got := unwiredRisks(edges, wiring); len(got) != 0 {
+		t.Errorf("unwiredRisks() = %+v, want none: scan cannot fingerprint an env reference, so an fp identity can never match", got)
+	}
+}
+
+func TestUnwiredRiskFiresWhenScanHasFingerprints(t *testing.T) {
+	wiring := &scan.Result{}
+	wiring.Add(scan.Wiring{Agent: "other_agent", Fingerprint: "aaaaaaaaaaaa"})
+
+	edges := []Edge{{NHI: "fp:291c139d9921", Agent: "coder_agent", Use: UseDirect, Calls: 1}}
+	got := unwiredRisks(edges, wiring)
+	if len(got) != 1 || got[0].Kind != RiskUnwiredNHI {
+		t.Fatalf("unwiredRisks() = %+v, want one unwired_nhi risk", got)
+	}
+}
+
+func TestUnusedRiskReportsWiringNeverSeen(t *testing.T) {
+	wiring := &scan.Result{}
+	wiring.Add(scan.Wiring{Agent: "idle_agent", EnvVar: "UNUSED_TOKEN"})
+
+	got := unusedRisks(nil, wiring)
+	if len(got) != 1 || got[0].NHI != "env:UNUSED_TOKEN" || got[0].Severity != SeverityLow {
+		t.Fatalf("unusedRisks() = %+v, want one low-severity unused_nhi", got)
+	}
+}
+
+func TestSharedRiskNeedsThreeAgents(t *testing.T) {
+	two := []Edge{
+		{NHI: "env:T", Agent: "a"}, {NHI: "env:T", Agent: "b"},
+	}
+	if got := sharedRisks(two); len(got) != 0 {
+		t.Errorf("sharedRisks() with 2 agents = %+v, want none", got)
+	}
+	three := append(two, Edge{NHI: "env:T", Agent: "c"})
+	got := sharedRisks(three)
+	if len(got) != 1 || got[0].Kind != RiskSharedNHI {
+		t.Fatalf("sharedRisks() with 3 agents = %+v, want one shared_nhi", got)
+	}
+}
