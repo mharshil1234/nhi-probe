@@ -1,0 +1,80 @@
+{
+  "edges": [
+    {
+      "nhi": "env:GITHUB_PERSONAL_ACCESS_TOKEN",
+      "agent": "codex",
+      "path": "codex \u003e mcp:github/get_me",
+      "use": "implicit",
+      "calls": 1,
+      "first_seen": "2026-11-12T15:05:27.045Z",
+      "last_seen": "2026-11-12T15:05:27.045Z",
+      "inferred": false
+    },
+    {
+      "nhi": "env:GITHUB_PERSONAL_ACCESS_TOKEN",
+      "agent": "codex",
+      "path": "codex \u003e mcp:github/issue_write",
+      "use": "implicit",
+      "calls": 1,
+      "first_seen": "2026-11-12T15:05:34.312Z",
+      "last_seen": "2026-11-12T15:05:34.312Z",
+      "inferred": false
+    },
+    {
+      "nhi": "fp:291c139d9921",
+      "agent": "coder_agent",
+      "path": "coder_agent \u003e mcp:github/issue_write",
+      "use": "direct",
+      "calls": 1,
+      "first_seen": "2026-11-14T18:50:09.761091234Z",
+      "last_seen": "2026-11-14T18:50:09.761091234Z",
+      "inferred": false
+    },
+    {
+      "nhi": "fp:291c139d9921",
+      "agent": "coder_agent",
+      "path": "root_agent \u003e coder_agent \u003e mcp:github/issue_write",
+      "use": "implicit",
+      "calls": 1,
+      "first_seen": "2026-11-14T15:23:57.339190627Z",
+      "last_seen": "2026-11-14T15:23:57.339190627Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:GITHUB_PAT_CODER"
+    },
+    {
+      "nhi": "fp:291c139d9921",
+      "agent": "root_agent",
+      "path": "root_agent \u003e coder_agent \u003e mcp:github/issue_write",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-14T15:23:57.339190627Z",
+      "last_seen": "2026-11-14T15:23:57.339190627Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:GITHUB_PAT_CODER"
+    }
+  ],
+  "risks": [
+    {
+      "kind": "token_passthrough",
+      "severity": "high",
+      "nhi": "fp:291c139d9921",
+      "agents": [
+        "root_agent"
+      ],
+      "detail": "credential reached through 1 delegating agent(s) that are not wired to it"
+    }
+  ],
+  "reconciled": [
+    {
+      "reference": "env:GITHUB_PAT_CODER",
+      "fingerprint": "fp:291c139d9921",
+      "agent": "coder_agent",
+      "server": "github"
+    }
+  ],
+  "sessions": 3,
+  "events": 7,
+  "partial": false
+}

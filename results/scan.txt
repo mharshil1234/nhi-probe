@@ -1,0 +1,3 @@
+AGENT        SERVER  TRANSPORT        ENV VAR                       RESOLUTION         FINGERPRINT
+coder_agent  github  streamable-http  GITHUB_PAT_CODER              env_name_resolved  -
+codex        github  streamable-http  GITHUB_PERSONAL_ACCESS_TOKEN  env_name_resolved  -

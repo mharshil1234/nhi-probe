@@ -20,8 +20,18 @@ func runScan(ctx context.Context, args []string) error {
 	roots := flags.String("root", "", "comma separated directory trees to walk for plaintext secrets")
 	workers := flags.Int("workers", scan.DefaultWalkWorkers, "workers for the directory walk")
 	asJSON := flags.Bool("json", false, "emit JSON instead of a table")
+	cpuProfile := flags.String("cpuprofile", "", "write a CPU profile to this path")
+	memProfile := flags.String("memprofile", "", "write a heap profile to this path")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("parse scan flags: %w", err)
+	}
+
+	if *cpuProfile != "" {
+		stop, err := startCPUProfile(*cpuProfile)
+		if err != nil {
+			return err
+		}
+		defer stop()
 	}
 
 	result := &scan.Result{}
@@ -67,6 +77,11 @@ func runScan(ctx context.Context, args []string) error {
 		fmt.Fprintf(os.Stderr, "walked %d file(s) across %d root(s), scanned %d (%.2f GiB of text)\n",
 			stats.FilesSeen, len(targets), stats.FilesScanned, float64(stats.BytesScanned)/(1<<30))
 		timing.report(fmt.Sprintf("scan at %d worker(s)", *workers), int(stats.FilesScanned), "files")
+		if *memProfile != "" {
+			if err := writeHeapProfile(*memProfile); err != nil {
+				return err
+			}
+		}
 	}
 
 	if *asJSON {

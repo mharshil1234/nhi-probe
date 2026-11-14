@@ -1,0 +1,4 @@
+reconciled env:GITHUB_PAT_CODER to fp:291c139d9921 (observed on coder_agent against github)
+
+5 edge(s), 1 risk(s) from 3 session(s) and 7 event(s)
+trace at 4 worker(s): 2ms, 4587 events/s, heap alloc 1 MiB, go sys 13 MiB, peak RSS 14 MiB

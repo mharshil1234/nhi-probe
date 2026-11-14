@@ -1,0 +1,37 @@
+{
+  "wirings": [
+    {
+      "Agent": "coder_agent",
+      "Server": "github",
+      "Transport": "streamable-http",
+      "URL": "https://api.githubcopilot.com/mcp/",
+      "EnvVar": "GITHUB_PAT_CODER",
+      "Resolution": "env_name_resolved",
+      "Fingerprint": "",
+      "Masked": "",
+      "Provider": "",
+      "Tools": [
+        "add_issue_comment",
+        "get_me",
+        "issue_read",
+        "issue_write",
+        "list_issues"
+      ],
+      "ConfigPath": "captures/adk_coder_agent.py"
+    },
+    {
+      "Agent": "codex",
+      "Server": "github",
+      "Transport": "streamable-http",
+      "URL": "https://api.githubcopilot.com/mcp/",
+      "EnvVar": "GITHUB_PERSONAL_ACCESS_TOKEN",
+      "Resolution": "env_name_resolved",
+      "Fingerprint": "",
+      "Masked": "",
+      "Provider": "",
+      "Tools": null,
+      "ConfigPath": "captures/codex_config.toml"
+    }
+  ],
+  "secrets": null
+}
