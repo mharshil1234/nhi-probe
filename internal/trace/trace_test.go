@@ -1,0 +1,261 @@
+package trace
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"go.uber.org/goleak"
+
+	"github.com/mharshil1234/nhi-probe/internal/adapter"
+	adkadapter "github.com/mharshil1234/nhi-probe/internal/adapter/adk"
+	codexadapter "github.com/mharshil1234/nhi-probe/internal/adapter/codex"
+	"github.com/mharshil1234/nhi-probe/internal/event"
+	"github.com/mharshil1234/nhi-probe/internal/scan"
+	adkscan "github.com/mharshil1234/nhi-probe/internal/scan/adk"
+	codexscan "github.com/mharshil1234/nhi-probe/internal/scan/codex"
+)
+
+const (
+	codexFixture = "../adapter/testdata/codex_session.jsonl"
+	adkFixture   = "../adapter/testdata/adk_trace.json"
+	codexConfig  = "../scan/testdata/codex_config.toml"
+	adkSource    = "../scan/testdata/adk_coder_agent.py"
+)
+
+func TestMain(m *testing.M) {
+	goleak.VerifyTestMain(m)
+}
+
+func labWiring(t *testing.T) *scan.Result {
+	t.Helper()
+	result := &scan.Result{}
+	add := func(w scan.Wiring) error {
+		result.Add(w)
+		return nil
+	}
+	if err := codexscan.New().Parse(context.Background(), codexConfig, add); err != nil {
+		t.Fatalf("parse codex config: %v", err)
+	}
+	if err := adkscan.New().Parse(context.Background(), adkSource, add); err != nil {
+		t.Fatalf("parse adk source: %v", err)
+	}
+	result.Sort()
+	return result
+}
+
+func labSources() []adapter.Source {
+	return []adapter.Source{
+		codexadapter.New(codexFixture),
+		adkadapter.New(adkFixture),
+	}
+}
+
+func runGraph(t *testing.T, workers int) Graph {
+	t.Helper()
+	graph, err := New(Config{Workers: workers}, labWiring(t), labSources()...).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	return graph
+}
+
+func TestGraphFromRealLabData(t *testing.T) {
+	graph := runGraph(t, DefaultWorkers)
+	if graph.Partial {
+		t.Error("graph is partial, want complete")
+	}
+	if graph.Sessions != 2 {
+		t.Errorf("sessions = %d, want 2 (one Codex, one ADK)", graph.Sessions)
+	}
+	if len(graph.Edges) != 4 {
+		t.Fatalf("edges = %d, want 4: two codex calls, one coder_agent call, one delegated to root_agent", len(graph.Edges))
+	}
+	if graph.Events != 6 {
+		t.Errorf("events = %d, want 6", graph.Events)
+	}
+}
+
+func TestCodexUseIsImplicit(t *testing.T) {
+	seen := 0
+	for _, e := range runGraph(t, DefaultWorkers).Edges {
+		if e.Agent != "codex" {
+			continue
+		}
+		seen++
+		if e.Use != UseImplicit {
+			t.Errorf("codex edge use = %q, want implicit because the session log never holds the token", e.Use)
+		}
+		if e.NHI != "env:GITHUB_PERSONAL_ACCESS_TOKEN" {
+			t.Errorf("codex NHI = %q, want env:GITHUB_PERSONAL_ACCESS_TOKEN", e.NHI)
+		}
+	}
+	if seen != 2 {
+		t.Errorf("codex edges = %d, want 2 (get_me and issue_write)", seen)
+	}
+}
+
+func TestDelegatedUseReachesSupervisor(t *testing.T) {
+	var found bool
+	for _, e := range runGraph(t, DefaultWorkers).Edges {
+		if e.Agent == "root_agent" && e.Use == UseDelegated {
+			found = true
+			if e.NHI != "env:GITHUB_PAT_CODER" {
+				t.Errorf("delegated NHI = %q, want env:GITHUB_PAT_CODER", e.NHI)
+			}
+			if !e.Inferred {
+				t.Error("delegated edge should be marked inferred; ADK hides the transfer target")
+			}
+		}
+	}
+	if !found {
+		t.Error("no delegated edge for root_agent, which holds no credential of its own")
+	}
+}
+
+func TestDelegationPathIsFullChain(t *testing.T) {
+	want := "root_agent > coder_agent > mcp:github/issue_write"
+	var paths []string
+	for _, e := range runGraph(t, DefaultWorkers).Edges {
+		paths = append(paths, e.Path)
+		if e.Path == want {
+			return
+		}
+	}
+	t.Errorf("no edge with path %q; got %v", want, paths)
+}
+
+func TestTargetIsQualifiedFromWiring(t *testing.T) {
+	seen := 0
+	for _, e := range runGraph(t, DefaultWorkers).Edges {
+		if e.Agent != "coder_agent" {
+			continue
+		}
+		seen++
+		if !strings.Contains(e.Path, "mcp:github/issue_write") {
+			t.Errorf("coder_agent path = %q, want the server resolved from scan wiring", e.Path)
+		}
+	}
+	if seen != 1 {
+		t.Errorf("coder_agent edges = %d, want 1", seen)
+	}
+}
+
+func TestOutputIdenticalForAnyWorkerCount(t *testing.T) {
+	reference := runGraph(t, 1)
+	for _, workers := range []int{2, 4, 8, 16, 32} {
+		got := runGraph(t, workers)
+		if !reflect.DeepEqual(reference.Edges, got.Edges) {
+			t.Errorf("edges differ at %d workers:\n 1: %+v\n%2d: %+v", workers, reference.Edges, workers, got.Edges)
+		}
+		if !reflect.DeepEqual(reference.Risks, got.Risks) {
+			t.Errorf("risks differ at %d workers", workers)
+		}
+		if reference.Sessions != got.Sessions || reference.Events != got.Events {
+			t.Errorf("counts differ at %d workers: %d/%d vs %d/%d", workers,
+				reference.Sessions, reference.Events, got.Sessions, got.Events)
+		}
+	}
+}
+
+func TestRisksFromRealLabData(t *testing.T) {
+	graph := runGraph(t, DefaultWorkers)
+	kinds := make(map[RiskKind]bool)
+	for _, r := range graph.Risks {
+		kinds[r.Kind] = true
+	}
+	if !kinds[RiskTokenPassthrough] {
+		t.Error("expected token_passthrough: root_agent reaches GITHUB_PAT_CODER without being wired to it")
+	}
+	for _, r := range graph.Risks {
+		if r.Severity == "" || r.Detail == "" {
+			t.Errorf("risk %+v missing severity or detail", r)
+		}
+	}
+}
+
+func TestCancelledRunReturnsValidPartialOutput(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	graph, err := New(Config{Workers: 4}, labWiring(t), labSources()...).Run(ctx)
+	if err != nil {
+		t.Fatalf("Run() error = %v, want nil with partial output", err)
+	}
+	if !graph.Partial {
+		t.Error("graph.Partial = false, want true after cancellation")
+	}
+	if graph.Edges == nil && graph.Risks == nil && graph.Sessions != 0 {
+		t.Error("partial graph is not internally consistent")
+	}
+}
+
+func TestRunReportsSourceError(t *testing.T) {
+	_, err := New(Config{Workers: 2}, labWiring(t), codexadapter.New("../adapter/testdata/missing.jsonl")).Run(context.Background())
+	if err == nil {
+		t.Fatal("Run() error = nil, want source error")
+	}
+}
+
+func TestRunPropagatesSourceErrorKind(t *testing.T) {
+	src := failingSource{err: errors.New("boom")}
+	_, err := New(Config{Workers: 2}, labWiring(t), src).Run(context.Background())
+	if !errors.Is(err, src.err) {
+		t.Fatalf("Run() error = %v, want wrapped source error", err)
+	}
+}
+
+func TestEmptyRunIsValid(t *testing.T) {
+	graph, err := New(Config{Workers: 3}, nil).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(graph.Edges) != 0 || graph.Sessions != 0 || graph.Partial {
+		t.Errorf("empty run produced %+v", graph)
+	}
+}
+
+func TestShardForIsStable(t *testing.T) {
+	for _, workers := range []int{1, 4, 16} {
+		first := shardFor("session-abc", workers)
+		for i := 0; i < 100; i++ {
+			if got := shardFor("session-abc", workers); got != first {
+				t.Fatalf("shardFor unstable at %d workers: %d then %d", workers, first, got)
+			}
+		}
+		if first < 0 || first >= workers {
+			t.Errorf("shardFor out of range: %d for %d workers", first, workers)
+		}
+	}
+}
+
+func TestMergeIsCommutative(t *testing.T) {
+	early := time.Date(2026, time.November, 12, 10, 0, 0, 0, time.UTC)
+	late := early.Add(time.Hour)
+	a := Edge{NHI: "env:A", Agent: "x", Calls: 2, FirstSeen: early, LastSeen: early}
+	b := Edge{NHI: "env:A", Agent: "x", Calls: 3, FirstSeen: late, LastSeen: late}
+
+	forward := merge(a, b)
+	backward := merge(b, a)
+	if forward.Calls != backward.Calls || forward.Calls != 5 {
+		t.Errorf("calls = %d and %d, want 5 both ways", forward.Calls, backward.Calls)
+	}
+	if !forward.FirstSeen.Equal(early) || !backward.FirstSeen.Equal(early) {
+		t.Errorf("first seen = %s and %s, want %s", forward.FirstSeen, backward.FirstSeen, early)
+	}
+	if !forward.LastSeen.Equal(late) || !backward.LastSeen.Equal(late) {
+		t.Errorf("last seen = %s and %s, want %s", forward.LastSeen, backward.LastSeen, late)
+	}
+}
+
+type failingSource struct {
+	err error
+}
+
+func (failingSource) Name() string { return "failing" }
+
+func (f failingSource) Events(context.Context, func(event.Event) error) error {
+	return f.err
+}
