@@ -16,7 +16,8 @@ func TestMatchProviders(t *testing.T) {
 	}{
 		{name: "GitHub PAT", line: testsecret.GitHub("123456789012345678901234567890123456"), provider: "github_pat"},
 		{name: "Slack", line: testsecret.Slack("1234567890-abcdefghij"), provider: "slack"},
-		{name: "Notion", line: testsecret.Notion("12345678901234567890123456789012"), provider: "notion"},
+		{name: "Notion", line: testsecret.Notion("1234567890123456789012345678901234567890123456"), provider: "notion"},
+		{name: "Notion legacy", line: testsecret.NotionLegacy("12345678901234567890123456789012"), provider: "notion"},
 		{name: "OpenAI", line: testsecret.OpenAI("abcdefghij1234567890ABCDEFGHIJ1234567890abcdefghij12"), provider: "openai"},
 		{name: "Anthropic", line: testsecret.Anthropic("12345678901234567890"), provider: "anthropic"},
 		{name: "AWS access key", line: testsecret.AWS("1234567890ABCDEF"), provider: "aws_access_key"},

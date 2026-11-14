@@ -2,7 +2,7 @@ package detect
 
 import "regexp"
 
-var notionPattern = regexp.MustCompile(`secret_[A-Za-z0-9]{32,}\b`)
+var notionPattern = regexp.MustCompile(`(?:ntn_[A-Za-z0-9]{30,}|secret_[A-Za-z0-9]{32,}\b)`)
 
 type notionDetector struct{}
 

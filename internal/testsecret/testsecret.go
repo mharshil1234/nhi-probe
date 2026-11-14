@@ -1,13 +1,14 @@
 package testsecret
 
 const (
-	githubPrefix    = "gh" + "p_"
-	awsPrefix       = "AK" + "IA"
-	slackPrefix     = "xox" + "b-"
-	notionPrefix    = "sec" + "ret_"
-	openAIPrefix    = "sk" + "-"
-	anthropicPrefix = "sk" + "-ant-"
-	googlePrefix    = "AI" + "za"
+	githubPrefix       = "gh" + "p_"
+	awsPrefix          = "AK" + "IA"
+	slackPrefix        = "xox" + "b-"
+	notionPrefix       = "ntn" + "_"
+	notionLegacyPrefix = "sec" + "ret_"
+	openAIPrefix       = "sk" + "-"
+	anthropicPrefix    = "sk" + "-ant-"
+	googlePrefix       = "AI" + "za"
 )
 
 func GitHub(body string) string {
@@ -24,6 +25,10 @@ func Slack(body string) string {
 
 func Notion(body string) string {
 	return notionPrefix + body
+}
+
+func NotionLegacy(body string) string {
+	return notionLegacyPrefix + body
 }
 
 func OpenAI(body string) string {
