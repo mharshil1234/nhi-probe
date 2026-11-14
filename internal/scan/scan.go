@@ -68,20 +68,28 @@ func (r *Result) Fingerprints() []string {
 }
 
 func (r *Result) ServerFor(agent, tool string) (string, bool) {
+	fallback := ""
+	ambiguous := false
 	for _, w := range r.Wirings {
 		if w.Agent != agent {
 			continue
-		}
-		if len(w.Tools) == 0 {
-			return w.Server, true
 		}
 		for _, candidate := range w.Tools {
 			if candidate == tool {
 				return w.Server, true
 			}
 		}
+		if len(w.Tools) == 0 && w.Server != fallback {
+			if fallback != "" {
+				ambiguous = true
+			}
+			fallback = w.Server
+		}
 	}
-	return "", false
+	if ambiguous || fallback == "" {
+		return "", false
+	}
+	return fallback, true
 }
 
 func (r *Result) WiringsFor(agent, server string) []Wiring {

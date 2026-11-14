@@ -104,7 +104,7 @@ func (s *session) resolve(wiring *scan.Result, into *table) {
 		target := qualify(key.agent, key.target, wiring)
 		path := strings.Join(append(append([]string{}, chain...), target), pathSeparator)
 
-		nhi, use := identify(key.agent, key.nhi, wiring)
+		nhi, use := identify(key.agent, target, key.nhi, wiring)
 		if nhi == "" {
 			continue
 		}
@@ -135,9 +135,18 @@ func (s *session) resolve(wiring *scan.Result, into *table) {
 	}
 }
 
-func identify(agent, nhi string, wiring *scan.Result) (string, Use) {
+func identify(agent, target, nhi string, wiring *scan.Result) (string, Use) {
 	if nhi != "" {
 		return "fp:" + nhi, UseDirect
+	}
+	if server := serverFromPath(target); server != unknownValue {
+		for _, w := range wiring.WiringsFor(agent, server) {
+			if w.EnvVar == "" {
+				continue
+			}
+			return "env:" + w.EnvVar, UseImplicit
+		}
+		return "", UseImplicit
 	}
 	for _, w := range wiring.Wirings {
 		if w.Agent != agent || w.EnvVar == "" {

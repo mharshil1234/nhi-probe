@@ -60,3 +60,31 @@ func TestServerForMatchesToolFilter(t *testing.T) {
 		})
 	}
 }
+
+func TestServerForRefusesWhenSeveralServersCouldMatch(t *testing.T) {
+	result := &Result{}
+	result.Add(Wiring{Agent: "codex", Server: "github"})
+	result.Add(Wiring{Agent: "codex", Server: "notion"})
+	result.Sort()
+	if server, ok := result.ServerFor("codex", "search"); ok {
+		t.Errorf("ServerFor() = %q, true; want empty, false because the tool names no server", server)
+	}
+}
+
+func TestServerForUsesTheOnlyUnfilteredServer(t *testing.T) {
+	result := &Result{}
+	result.Add(Wiring{Agent: "codex", Server: "github"})
+	if server, ok := result.ServerFor("codex", "get_me"); !ok || server != "github" {
+		t.Errorf("ServerFor() = %q, %v; want github, true", server, ok)
+	}
+}
+
+func TestServerForPrefersAnExactToolMatch(t *testing.T) {
+	result := &Result{}
+	result.Add(Wiring{Agent: "codex", Server: "github"})
+	result.Add(Wiring{Agent: "codex", Server: "notion", Tools: []string{"search"}})
+	result.Sort()
+	if server, ok := result.ServerFor("codex", "search"); !ok || server != "notion" {
+		t.Errorf("ServerFor() = %q, %v; want notion, true", server, ok)
+	}
+}

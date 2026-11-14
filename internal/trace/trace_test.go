@@ -259,3 +259,44 @@ func (failingSource) Name() string { return "failing" }
 func (f failingSource) Events(context.Context, func(event.Event) error) error {
 	return f.err
 }
+
+func TestIdentifyPicksTheCredentialForTheServerInThePath(t *testing.T) {
+	wiring := labWiring(t)
+	tests := []struct {
+		name   string
+		target string
+		want   string
+	}{
+		{name: "github", target: "mcp:github/get_me", want: "env:GITHUB_PERSONAL_ACCESS_TOKEN"},
+		{name: "notion", target: "mcp:notion/search", want: "env:NOTION_MCP_TOKEN"},
+		{name: "slack", target: "mcp:slack/post_message", want: "env:SLACK_BOT_TOKEN"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, use := identify("codex", tt.target, "", wiring)
+			if got != tt.want {
+				t.Errorf("identify(codex, %q) = %q, want %q", tt.target, got, tt.want)
+			}
+			if use != UseImplicit {
+				t.Errorf("use = %q, want implicit", use)
+			}
+		})
+	}
+}
+
+func TestIdentifyRefusesServersScanDoesNotKnow(t *testing.T) {
+	got, _ := identify("codex", "mcp:linear/create_issue", "", labWiring(t))
+	if got != "" {
+		t.Errorf("identify(codex, mcp:linear/create_issue) = %q, want empty rather than another server's credential", got)
+	}
+}
+
+func TestIdentifyPrefersTheObservedFingerprint(t *testing.T) {
+	got, use := identify("codex", "mcp:github/get_me", "291c139d9921", labWiring(t))
+	if got != "fp:291c139d9921" {
+		t.Errorf("identify() = %q, want fp:291c139d9921", got)
+	}
+	if use != UseDirect {
+		t.Errorf("use = %q, want direct", use)
+	}
+}
