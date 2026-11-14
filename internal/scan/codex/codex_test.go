@@ -5,9 +5,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/mharshil1234/nhi-probe/internal/redact"
 	"github.com/mharshil1234/nhi-probe/internal/scan"
+	"github.com/mharshil1234/nhi-probe/internal/testsecret"
 )
 
 const fixture = "../testdata/codex_config.toml"
@@ -26,8 +29,8 @@ func collect(t *testing.T, path string) []scan.Wiring {
 
 func TestParseRealConfig(t *testing.T) {
 	got := collect(t, fixture)
-	if len(got) != 1 {
-		t.Fatalf("Parse() returned %d wirings, want 1", len(got))
+	if len(got) != 3 {
+		t.Fatalf("Parse() returned %d wirings, want 3", len(got))
 	}
 	w := got[0]
 	if w.Agent != "codex" {
@@ -47,16 +50,122 @@ func TestParseRealConfig(t *testing.T) {
 	}
 }
 
-func TestParseStopsAtEnvVarName(t *testing.T) {
+func TestParseStopsAtEnvVarNameForRemoteServers(t *testing.T) {
 	for _, w := range collect(t, fixture) {
+		if w.Transport != "streamable-http" {
+			continue
+		}
 		if w.Resolution != scan.ResolutionEnvName {
-			t.Errorf("resolution = %q, want %q", w.Resolution, scan.ResolutionEnvName)
+			t.Errorf("%s resolution = %q, want %q", w.Server, w.Resolution, scan.ResolutionEnvName)
 		}
 		if w.Fingerprint != "" {
-			t.Errorf("fingerprint = %q, want empty because the value is never read", w.Fingerprint)
+			t.Errorf("%s fingerprint = %q, want empty because the value is never read", w.Server, w.Fingerprint)
 		}
 		if w.Masked != "" {
-			t.Errorf("masked = %q, want empty because the value is never read", w.Masked)
+			t.Errorf("%s masked = %q, want empty because the value is never read", w.Server, w.Masked)
+		}
+	}
+}
+
+func TestParseResolvesEveryServer(t *testing.T) {
+	want := map[string]struct {
+		envVar     string
+		transport  string
+		resolution scan.Resolution
+	}{
+		"github": {"GITHUB_PERSONAL_ACCESS_TOKEN", "streamable-http", scan.ResolutionEnvName},
+		"notion": {"NOTION_MCP_TOKEN", "streamable-http", scan.ResolutionEnvName},
+		"slack":  {"SLACK_BOT_TOKEN", "stdio", scan.ResolutionEnvName},
+	}
+	for _, w := range collect(t, fixture) {
+		expected, ok := want[w.Server]
+		if !ok {
+			t.Errorf("unexpected server %q", w.Server)
+			continue
+		}
+		if w.EnvVar != expected.envVar {
+			t.Errorf("%s env var = %q, want %q", w.Server, w.EnvVar, expected.envVar)
+		}
+		if w.Transport != expected.transport {
+			t.Errorf("%s transport = %q, want %q", w.Server, w.Transport, expected.transport)
+		}
+		if w.Resolution != expected.resolution {
+			t.Errorf("%s resolution = %q, want %q", w.Server, w.Resolution, expected.resolution)
+		}
+		delete(want, w.Server)
+	}
+	for server := range want {
+		t.Errorf("server %q missing from wirings", server)
+	}
+}
+
+func inlineSecretConfig(t *testing.T) (string, string) {
+	t.Helper()
+	token := testsecret.Slack("2411443154-4287713491237-GkqRiNwVoZeFzLbTxHsMdJuP")
+	path := filepath.Join(t.TempDir(), "config.toml")
+	content := "[mcp_servers.slack]\ncommand = \"npx\"\nenv = { SLACK_BOT_TOKEN = \"" + token + "\", SLACK_TEAM_ID = \"T04ABCDEFGH\" }\n"
+	if err := writeFile(path, content); err != nil {
+		t.Fatal(err)
+	}
+	return path, token
+}
+
+func TestParseFingerprintsInlineEnvSecret(t *testing.T) {
+	path, token := inlineSecretConfig(t)
+	got := collect(t, path)
+	if len(got) != 1 {
+		t.Fatalf("Parse() returned %d wirings, want 1", len(got))
+	}
+	slack := got[0]
+	if slack.Resolution != scan.ResolutionValue {
+		t.Errorf("resolution = %q, want %q", slack.Resolution, scan.ResolutionValue)
+	}
+	if slack.EnvVar != "SLACK_BOT_TOKEN" {
+		t.Errorf("env var = %q, want SLACK_BOT_TOKEN", slack.EnvVar)
+	}
+	if slack.Provider != "slack" {
+		t.Errorf("provider = %q, want slack", slack.Provider)
+	}
+	if slack.Fingerprint != redact.Fingerprint(token) {
+		t.Errorf("fingerprint = %q, want %q", slack.Fingerprint, redact.Fingerprint(token))
+	}
+	if slack.Masked != redact.Mask(token) {
+		t.Errorf("masked = %q, want %q", slack.Masked, redact.Mask(token))
+	}
+}
+
+func TestParseResolvesRedactedEnvVarByName(t *testing.T) {
+	for _, w := range collect(t, fixture) {
+		if w.Server != "slack" {
+			continue
+		}
+		if w.EnvVar != "SLACK_BOT_TOKEN" {
+			t.Errorf("env var = %q, want SLACK_BOT_TOKEN", w.EnvVar)
+		}
+		if w.Resolution != scan.ResolutionEnvName {
+			t.Errorf("resolution = %q, want %q for a redacted value", w.Resolution, scan.ResolutionEnvName)
+		}
+		if w.Fingerprint != "" {
+			t.Errorf("fingerprint = %q, want empty for a redacted value", w.Fingerprint)
+		}
+	}
+}
+
+func TestParseSkipsEnvValuesThatAreNotSecrets(t *testing.T) {
+	for _, w := range collect(t, fixture) {
+		if w.EnvVar == "SLACK_TEAM_ID" {
+			t.Errorf("SLACK_TEAM_ID emitted as a credential wiring")
+		}
+	}
+}
+
+func TestParseNeverReturnsAFullSecret(t *testing.T) {
+	path, token := inlineSecretConfig(t)
+	for _, w := range collect(t, path) {
+		for _, field := range []string{w.EnvVar, w.Fingerprint, w.Masked, w.URL, w.Provider, w.ConfigPath} {
+			if strings.Contains(field, token) {
+				t.Errorf("wiring for %s leaked the full secret in %q", w.Server, field)
+			}
 		}
 	}
 }

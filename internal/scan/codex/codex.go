@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	"github.com/BurntSushi/toml"
 
+	"github.com/mharshil1234/nhi-probe/internal/detect"
 	"github.com/mharshil1234/nhi-probe/internal/scan"
 )
 
@@ -34,10 +36,10 @@ type config struct {
 }
 
 type server struct {
-	URL               string   `toml:"url"`
-	Command           string   `toml:"command"`
-	BearerTokenEnvVar string   `toml:"bearer_token_env_var"`
-	Env               []string `toml:"env"`
+	URL               string            `toml:"url"`
+	Command           string            `toml:"command"`
+	BearerTokenEnvVar string            `toml:"bearer_token_env_var"`
+	Env               map[string]string `toml:"env"`
 }
 
 func (s server) transport() string {
@@ -68,24 +70,69 @@ func (p Parser) Parse(ctx context.Context, path string, emit func(scan.Wiring) e
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("codex config %s: %w", path, err)
 		}
-		srv := cfg.MCPServers[name]
-		resolution := scan.ResolutionReference
-		if srv.BearerTokenEnvVar != "" {
-			resolution = scan.ResolutionEnvName
-		}
-		if err := emit(scan.Wiring{
-			Agent:      agentName,
-			Server:     name,
-			Transport:  srv.transport(),
-			URL:        srv.URL,
-			EnvVar:     srv.BearerTokenEnvVar,
-			Resolution: resolution,
-			ConfigPath: path,
-		}); err != nil {
-			return fmt.Errorf("emit codex wiring %s: %w", name, err)
+		for _, wiring := range wirings(name, cfg.MCPServers[name], path) {
+			if err := emit(wiring); err != nil {
+				return fmt.Errorf("emit codex wiring %s: %w", name, err)
+			}
 		}
 	}
 	return nil
+}
+
+func wirings(name string, srv server, path string) []scan.Wiring {
+	base := scan.Wiring{
+		Agent:      agentName,
+		Server:     name,
+		Transport:  srv.transport(),
+		URL:        srv.URL,
+		EnvVar:     srv.BearerTokenEnvVar,
+		Resolution: scan.ResolutionReference,
+		ConfigPath: path,
+	}
+	if srv.BearerTokenEnvVar != "" {
+		base.Resolution = scan.ResolutionEnvName
+	}
+
+	keys := make([]string, 0, len(srv.Env))
+	for key := range srv.Env {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	out := make([]scan.Wiring, 0, len(keys))
+	for _, key := range keys {
+		wiring := base
+		wiring.EnvVar = key
+		if findings := detect.Match(srv.Env[key], detect.Context{EnvVar: key}); len(findings) > 0 {
+			wiring.Resolution = scan.ResolutionValue
+			wiring.Fingerprint = findings[0].Fingerprint
+			wiring.Masked = findings[0].Masked
+			wiring.Provider = findings[0].Provider
+			out = append(out, wiring)
+			continue
+		}
+		if !credentialName(key) {
+			continue
+		}
+		wiring.Resolution = scan.ResolutionEnvName
+		out = append(out, wiring)
+	}
+	if len(out) == 0 {
+		return []scan.Wiring{base}
+	}
+	return out
+}
+
+var credentialSuffixes = []string{"TOKEN", "SECRET", "KEY", "PAT", "PASSWORD", "CREDENTIAL", "CREDENTIALS"}
+
+func credentialName(key string) bool {
+	upper := strings.ToUpper(key)
+	for _, suffix := range credentialSuffixes {
+		if strings.HasSuffix(upper, suffix) {
+			return true
+		}
+	}
+	return false
 }
 
 func (p Parser) TrustedProjects(path string) (int, error) {
