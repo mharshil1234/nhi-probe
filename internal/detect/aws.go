@@ -2,7 +2,7 @@ package detect
 
 import "regexp"
 
-var awsPattern = regexp.MustCompile(`AKIA[A-Z0-9]{16}`)
+var awsPattern = regexp.MustCompile(`AKIA[A-Z0-9]{16}\b`)
 
 type awsDetector struct{}
 

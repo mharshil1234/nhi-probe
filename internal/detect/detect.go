@@ -58,15 +58,22 @@ func Match(line string, ctx Context) []Finding {
 }
 
 func regexFindings(provider string, pattern *regexp.Regexp, endpoint, line string) []Finding {
-	matches := pattern.FindAllString(line, -1)
-	if len(matches) == 0 {
+	spans := pattern.FindAllStringIndex(line, -1)
+	if len(spans) == 0 {
 		return nil
 	}
-	findings := make([]Finding, 0, len(matches))
-	for _, value := range matches {
-		findings = append(findings, finding(provider, value, endpoint))
+	findings := make([]Finding, 0, len(spans))
+	for _, span := range spans {
+		if span[0] > 0 && isWordByte(line[span[0]-1]) {
+			continue
+		}
+		findings = append(findings, finding(provider, line[span[0]:span[1]], endpoint))
 	}
 	return findings
+}
+
+func isWordByte(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z'
 }
 
 func finding(provider, value, endpoint string) Finding {

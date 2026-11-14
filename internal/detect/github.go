@@ -2,7 +2,7 @@ package detect
 
 import "regexp"
 
-var githubPattern = regexp.MustCompile(`(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})`)
+var githubPattern = regexp.MustCompile(`(?:gh[pousr]_[A-Za-z0-9]{30,}\b|github_pat_[A-Za-z0-9_]{20,})`)
 
 type githubDetector struct{}
 

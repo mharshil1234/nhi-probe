@@ -2,7 +2,7 @@ package detect
 
 import "regexp"
 
-var openAIPattern = regexp.MustCompile(`sk-(?:proj-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{20,})`)
+var openAIPattern = regexp.MustCompile(`sk-(?:proj-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{32,}\b)`)
 
 type openAIDetector struct{}
 

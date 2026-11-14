@@ -15,7 +15,7 @@ func TestMatchProviders(t *testing.T) {
 		{name: "GitHub PAT", line: "gh" + "p_123456789012345678901234567890123456", provider: "github_pat"},
 		{name: "Slack", line: "xo" + "xb-1234567890-abcdefghij", provider: "slack"},
 		{name: "Notion", line: "se" + "cret_12345678901234567890123456789012", provider: "notion"},
-		{name: "OpenAI", line: "sk-12345678901234567890", provider: "openai"},
+		{name: "OpenAI", line: "sk" + "-abcdefghij1234567890ABCDEFGHIJ1234567890abcdefghij12", provider: "openai"},
 		{name: "Anthropic", line: "sk" + "-ant-12345678901234567890", provider: "anthropic"},
 		{name: "AWS access key", line: "AK" + "IA1234567890ABCDEF", provider: "aws_access_key"},
 		{name: "Google service account JSON", line: `{"type":"service_account","private_key_id":"fake-key-id-1234567890","private_key":"fake-private-key-material"}`, provider: "google_service_account_key"},
@@ -68,7 +68,7 @@ func TestMatchRequiresAzureContext(t *testing.T) {
 }
 
 func FuzzMatchDoesNotExposeInput(f *testing.F) {
-	f.Add("sk-12345678901234567890", "")
+	f.Add("sk" + "-abcdefghij1234567890ABCDEFGHIJ1234567890abcdefghij12", "")
 	f.Add("fake-azure-openai-key-value", "AZURE_OPENAI_API_KEY")
 	f.Add("abcdefghijklmnopqrstuvwxyz0123456789+/==", "AZURE_STORAGE_ACCOUNT_KEY")
 
@@ -83,4 +83,21 @@ func FuzzMatchDoesNotExposeInput(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestMatchRejectsWordInteriorMatches(t *testing.T) {
+	lines := []string{
+		"yankoleNyoroNzimaOsageOttomaansk-TurksPangasinanPahlaviPam",
+		"sSamaritaansk" + "-ArameeskSamburuSasakSantaliNgambaySanguSiciliaanskScho",
+		"iskacoliadangmeadygeisktunisisk" + "-arabiskafrihiliaghemainuakkadiskalabamaa",
+		"rumauritisk-kreolskmellomirskmakhuwa-meettometa",
+		"my_sec" + "ret_12345678901234567890123456789012",
+		"XAK" + "IA1234567890ABCDEF",
+		"AK" + "IA1234567890ABCDEFGHIJ",
+	}
+	for _, line := range lines {
+		if findings := Match(line, Context{}); len(findings) != 0 {
+			t.Errorf("Match(%q) = %d findings, want 0 (%s)", line, len(findings), findings[0].Provider)
+		}
+	}
 }
