@@ -31,6 +31,12 @@ the **indirection**: the config holds a *reference*, so reading the config tells
 which identity an agent is configured to use but never gives you the secret. The secret
 lives in the shell environment of whoever launched the agent.
 
+Codex offers three attachment mechanisms, and the lab exercises all three — the other two
+appear on stdio servers, as `env_vars = ["SLACK_BOT_TOKEN", "SLACK_TEAM_ID"]` (a list of
+variable *names* forwarded from the parent process) and as `env = { NOTION_TOKEN = "..." }`
+(a literal value in the file). They do not behave alike, which is the subject of
+*Ambient resolution* below.
+
 **Google ADK** keeps the same indirection in Python source
 (`captures/adk_coder_agent.py`):
 
@@ -103,7 +109,7 @@ Source: [Gemini CLI MCP server docs](https://github.com/google-gemini/gemini-cli
 
 | agent | config path | format | storage | credential form |
 |---|---|---|---|---|
-| Codex CLI | `~/.codex/config.toml` | TOML | plaintext | env var *name* (`bearer_token_env_var`) |
+| Codex CLI | `~/.codex/config.toml` | TOML | plaintext | env var *name* (`bearer_token_env_var`, `env_vars`); or literal in `env` |
 | Google ADK | agent Python source | source | plaintext | `os.environ` lookup + Bearer header; SA via ADC |
 | Claude Code | `~/.claude.json`, `.mcp.json`, `~/.claude/settings.json` | JSON | plaintext, `${VAR}` expansion | `env` map, `headers`, `.credentials.json` |
 | Cursor | `~/.cursor/mcp.json`, `.cursor/mcp.json` | JSON | plaintext, `${env:NAME}` | `env` map, `headers`, OAuth `auth` |
@@ -113,6 +119,41 @@ The pattern across all five: **the config is a wiring diagram, not a vault.** Fo
 five support indirection to an environment variable, and all five permit a literal secret
 in the same field. That is what makes a scanner useful — it can tell you which agents took
 the indirection and which did not.
+
+### Ambient resolution: a config is not sufficient to reproduce a wiring
+
+Of Codex's three mechanisms, two resolve against the environment of whoever launched the
+agent, and one does not:
+
+| mechanism | transport | where the value lives | stage reachable from the config |
+|---|---|---|---|
+| `bearer_token_env_var = "NAME"` | remote | launching shell's environment | 2 |
+| `env_vars = ["NAME", ...]` | stdio | launching shell's environment, forwarded to the child | 2 |
+| `env = { NAME = "value" }` | stdio | the config file itself | 4 |
+
+This was observed, not reasoned: opening Codex in a terminal without the exports, the
+`github` and `slack` servers fail to connect while `notion` works — because Notion's token
+is a literal in the file and the other two are not. **The same config file produces
+different credential wiring in different shells, and the config alone cannot tell you
+which.** Three consequences for attribution:
+
+1. **A config review cannot establish identity.** Two operators sharing one config can
+   present two different tokens to the same server. Only a fingerprint distinguishes them,
+   and only the proxy produces one (section 3).
+2. **A config review cannot establish blast radius.** A block naming
+   `GITHUB_PERSONAL_ACCESS_TOKEN` reads identically whether the exported value is a
+   read-only fine-grained PAT or a classic token carrying `repo` and `admin:org`. Scope
+   travels with the value, which the config does not hold.
+3. **It is a direct cause of risk 4** (credential observed in use but absent from every
+   config): an `env_vars` list forwards whatever the shell exported, so an operator can
+   reach a server through a variable no config names.
+
+The inverse trade sits in the same table. A literal `env` value is reproducible across
+shells and makes the wiring self-contained, at the cost of putting a live secret in a
+plaintext file — which is risk 5, and not hypothetical here: `NOTION_TOKEN` is a literal
+in `~/.codex/config.toml`, and `scan` reports it as `value_fingerprinted` with fingerprint
+`383105a92102`. Reproducibility and secret-at-rest pull in opposite directions, and the
+agent configs surveyed above give an operator no mechanism that satisfies both.
 
 ---
 
@@ -390,5 +431,9 @@ Each one bounds a claim made above.
   read the variable" is always inferred from stage 2 plus an observed call.
 - **The proxy sees only what is routed through it**, never a stdio server's inherited
   environment.
+- **Ambient resolution is not reconstructible** — for `bearer_token_env_var` and
+  `env_vars`, the value comes from the launching shell, so `scan` can name the variable
+  but never which value was exported. Two runs of one config may use two identities, and
+  nothing in the config records the difference.
 - **`.git` is not scanned** (risk 9); **absence of observed use is not absence of use**
   (risk 2); **Azure verify endpoints are control-plane** (section 4).
