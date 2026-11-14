@@ -15,7 +15,7 @@ type Event struct {
 	Agent      string    `json:"agent"`
 	Kind       string    `json:"kind"`
 	Target     string    `json:"target"`
-	NHI        bool      `json:"nhi"`
+	NHI        string    `json:"nhi"`
 }
 
 func Marshal(e Event) ([]byte, error) {

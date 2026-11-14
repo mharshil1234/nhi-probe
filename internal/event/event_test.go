@@ -24,7 +24,7 @@ func TestMarshalUnmarshal(t *testing.T) {
 				Agent:      "agent-1",
 				Kind:       "tool_call",
 				Target:     "database",
-				NHI:        true,
+				NHI:        "a1b2c3d4e5f6",
 			},
 		},
 		{
@@ -84,7 +84,7 @@ func TestMarshalJSONFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
-	want := []byte(`{"ts":"0001-01-01T00:00:00Z","source":"audit","session":"","span":"","parent_span":"","agent":"","kind":"","target":"","nhi":false}`)
+	want := []byte(`{"ts":"0001-01-01T00:00:00Z","source":"audit","session":"","span":"","parent_span":"","agent":"","kind":"","target":"","nhi":""}`)
 	if !bytes.Equal(got, want) {
 		t.Errorf("Marshal() = %s, want %s", got, want)
 	}
