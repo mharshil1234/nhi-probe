@@ -268,7 +268,7 @@ func TestIdentifyPicksTheCredentialForTheServerInThePath(t *testing.T) {
 		want   string
 	}{
 		{name: "github", target: "mcp:github/get_me", want: "env:GITHUB_PERSONAL_ACCESS_TOKEN"},
-		{name: "notion", target: "mcp:notion/search", want: "env:NOTION_MCP_TOKEN"},
+		{name: "notion", target: "mcp:notion/search", want: "env:NOTION_TOKEN"},
 		{name: "slack", target: "mcp:slack/post_message", want: "env:SLACK_BOT_TOKEN"},
 	}
 	for _, tt := range tests {

@@ -40,6 +40,7 @@ type server struct {
 	Command           string            `toml:"command"`
 	BearerTokenEnvVar string            `toml:"bearer_token_env_var"`
 	Env               map[string]string `toml:"env"`
+	EnvVars           []string          `toml:"env_vars"`
 }
 
 func (s server) transport() string {
@@ -100,6 +101,7 @@ func wirings(name string, srv server, path string) []scan.Wiring {
 	sort.Strings(keys)
 
 	out := make([]scan.Wiring, 0, len(keys))
+	seen := make(map[string]bool, len(keys))
 	for _, key := range keys {
 		wiring := base
 		wiring.EnvVar = key
@@ -108,12 +110,27 @@ func wirings(name string, srv server, path string) []scan.Wiring {
 			wiring.Fingerprint = findings[0].Fingerprint
 			wiring.Masked = findings[0].Masked
 			wiring.Provider = findings[0].Provider
+			seen[key] = true
 			out = append(out, wiring)
 			continue
 		}
 		if !credentialName(key) {
 			continue
 		}
+		wiring.Resolution = scan.ResolutionEnvName
+		seen[key] = true
+		out = append(out, wiring)
+	}
+
+	passthrough := append([]string(nil), srv.EnvVars...)
+	sort.Strings(passthrough)
+	for _, key := range passthrough {
+		if seen[key] || !credentialName(key) {
+			continue
+		}
+		seen[key] = true
+		wiring := base
+		wiring.EnvVar = key
 		wiring.Resolution = scan.ResolutionEnvName
 		out = append(out, wiring)
 	}

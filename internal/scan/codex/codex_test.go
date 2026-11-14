@@ -74,7 +74,7 @@ func TestParseResolvesEveryServer(t *testing.T) {
 		resolution scan.Resolution
 	}{
 		"github": {"GITHUB_PERSONAL_ACCESS_TOKEN", "streamable-http", scan.ResolutionEnvName},
-		"notion": {"NOTION_MCP_TOKEN", "streamable-http", scan.ResolutionEnvName},
+		"notion": {"NOTION_TOKEN", "stdio", scan.ResolutionEnvName},
 		"slack":  {"SLACK_BOT_TOKEN", "stdio", scan.ResolutionEnvName},
 	}
 	for _, w := range collect(t, fixture) {
@@ -134,13 +134,30 @@ func TestParseFingerprintsInlineEnvSecret(t *testing.T) {
 	}
 }
 
-func TestParseResolvesRedactedEnvVarByName(t *testing.T) {
+func TestParseResolvesPassthroughEnvVarNames(t *testing.T) {
 	for _, w := range collect(t, fixture) {
 		if w.Server != "slack" {
 			continue
 		}
 		if w.EnvVar != "SLACK_BOT_TOKEN" {
-			t.Errorf("env var = %q, want SLACK_BOT_TOKEN", w.EnvVar)
+			t.Errorf("env var = %q, want SLACK_BOT_TOKEN from env_vars", w.EnvVar)
+		}
+		if w.Resolution != scan.ResolutionEnvName {
+			t.Errorf("resolution = %q, want %q: env_vars names a variable but holds no value", w.Resolution, scan.ResolutionEnvName)
+		}
+		if w.Fingerprint != "" {
+			t.Errorf("fingerprint = %q, want empty: env_vars never carries a value", w.Fingerprint)
+		}
+	}
+}
+
+func TestParseResolvesRedactedEnvVarByName(t *testing.T) {
+	for _, w := range collect(t, fixture) {
+		if w.Server != "notion" {
+			continue
+		}
+		if w.EnvVar != "NOTION_TOKEN" {
+			t.Errorf("env var = %q, want NOTION_TOKEN", w.EnvVar)
 		}
 		if w.Resolution != scan.ResolutionEnvName {
 			t.Errorf("resolution = %q, want %q for a redacted value", w.Resolution, scan.ResolutionEnvName)
