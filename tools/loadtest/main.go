@@ -21,7 +21,7 @@ func main() {
 	through := flag.String("through", "", "proxy URL, measured with the proxy in path")
 	concurrency := flag.Int("concurrency", 1000, "concurrent in-flight requests")
 	requests := flag.Int("requests", 20000, "total requests per target")
-	token := flag.String("token", "gh" + "p_loadtest00000000000000000000000000", "bearer token to send")
+	token := flag.String("token", "gh"+"p_loadtest00000000000000000000000000", "bearer token to send")
 	flag.Parse()
 
 	if *direct == "" || *through == "" {

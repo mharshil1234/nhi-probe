@@ -3,6 +3,8 @@ package detect
 import (
 	"strings"
 	"testing"
+
+	"github.com/mharshil1234/nhi-probe/internal/testsecret"
 )
 
 func TestMatchProviders(t *testing.T) {
@@ -12,19 +14,19 @@ func TestMatchProviders(t *testing.T) {
 		ctx      Context
 		provider string
 	}{
-		{name: "GitHub PAT", line: "gh" + "p_123456789012345678901234567890123456", provider: "github_pat"},
-		{name: "Slack", line: "xo" + "xb-1234567890-abcdefghij", provider: "slack"},
-		{name: "Notion", line: "se" + "cret_12345678901234567890123456789012", provider: "notion"},
-		{name: "OpenAI", line: "sk" + "-abcdefghij1234567890ABCDEFGHIJ1234567890abcdefghij12", provider: "openai"},
-		{name: "Anthropic", line: "sk" + "-ant-12345678901234567890", provider: "anthropic"},
-		{name: "AWS access key", line: "AK" + "IA1234567890ABCDEF", provider: "aws_access_key"},
+		{name: "GitHub PAT", line: testsecret.GitHub("123456789012345678901234567890123456"), provider: "github_pat"},
+		{name: "Slack", line: testsecret.Slack("1234567890-abcdefghij"), provider: "slack"},
+		{name: "Notion", line: testsecret.Notion("12345678901234567890123456789012"), provider: "notion"},
+		{name: "OpenAI", line: testsecret.OpenAI("abcdefghij1234567890ABCDEFGHIJ1234567890abcdefghij12"), provider: "openai"},
+		{name: "Anthropic", line: testsecret.Anthropic("12345678901234567890"), provider: "anthropic"},
+		{name: "AWS access key", line: testsecret.AWS("1234567890ABCDEF"), provider: "aws_access_key"},
 		{name: "Google service account JSON", line: `{"type":"service_account","private_key_id":"fake-key-id-1234567890","private_key":"fake-private-key-material"}`, provider: "google_service_account_key"},
 		{name: "Azure OpenAI env", line: "AZURE_OPENAI_API_KEY=fake-azure-openai-key-value", ctx: Context{EnvVar: "AZURE_OPENAI_API_KEY"}, provider: "azure_openai"},
 		{name: "Azure OpenAI host", line: "fake-azure-openai-key-value", ctx: Context{Host: "example.openai.azure.com"}, provider: "azure_openai"},
 		{name: "Azure Foundry env", line: "fake-foundry-key-value", ctx: Context{EnvVar: "AZURE_AI_FOUNDRY_KEY"}, provider: "azure_openai"},
 		{name: "Entra client secret", line: "ENTRA_CLIENT_SECRET=fake-entra-secret-value", ctx: Context{EnvVar: "ENTRA_CLIENT_SECRET"}, provider: "entra_client_secret"},
 		{name: "Azure storage account key", line: "AZURE_STORAGE_ACCOUNT_KEY=abcdefghijklmnopqrstuvwxyz0123456789+/==", ctx: Context{EnvVar: "AZURE_STORAGE_ACCOUNT_KEY"}, provider: "azure_storage_account_key"},
-		{name: "Google API key", line: "AI" + "za12345678901234567890123456789012345", provider: "google_api_key"},
+		{name: "Google API key", line: testsecret.Google("12345678901234567890123456789012345"), provider: "google_api_key"},
 	}
 
 	for _, tt := range tests {
@@ -68,7 +70,7 @@ func TestMatchRequiresAzureContext(t *testing.T) {
 }
 
 func FuzzMatchDoesNotExposeInput(f *testing.F) {
-	f.Add("sk" + "-abcdefghij1234567890ABCDEFGHIJ1234567890abcdefghij12", "")
+	f.Add(testsecret.OpenAI("abcdefghij1234567890ABCDEFGHIJ1234567890abcdefghij12"), "")
 	f.Add("fake-azure-openai-key-value", "AZURE_OPENAI_API_KEY")
 	f.Add("abcdefghijklmnopqrstuvwxyz0123456789+/==", "AZURE_STORAGE_ACCOUNT_KEY")
 

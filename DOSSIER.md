@@ -272,7 +272,7 @@ concatenated language names in `golang.org/x/text/language/display/tables.go`
 blob in a Grafana SQL dump. The fix enforces a word boundary before every match, and
 `TestMatchRejectsWordInteriorMatches` pins the exact strings so the regression cannot
 return. After it, the same corpus yields 5 findings, all genuine: deliberate fixtures in
-`gosec`'s `g101_samples.go` and the documented placeholder `AKIA...MPLE`.
+`gosec`'s `g101_samples.go` and AWS's own documented placeholder key.
 Before/after throughput is in SCALING.md.
 
 ---

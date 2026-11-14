@@ -119,7 +119,7 @@ func TestWalkOutputIdenticalForAnyWorkerCount(t *testing.T) {
 	files := map[string]string{"r.md": "clean\n"}
 	for i := 0; i < 24; i++ {
 		files[filepath.Join("d", string(rune('a'+i%24)), "f.env")] =
-			"K=gh" + "p_0000000000000000000000000000000000" + string(rune('a'+i%24)) + "\n"
+			"K=" + "gh" + "p_0000000000000000000000000000000000" + string(rune('a'+i%24)) + "\n"
 	}
 	root := tree(t, files)
 
@@ -174,5 +174,22 @@ func TestIsBinary(t *testing.T) {
 				t.Errorf("isBinary(%q) = %v, want %v", tt.head, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRepositoryContainsNoPlaintextSecrets(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, stats, err := NewWalker(4).Walk(context.Background(), root)
+	if err != nil {
+		t.Fatalf("Walk() error = %v", err)
+	}
+	if stats.FilesScanned == 0 {
+		t.Fatal("files scanned = 0, want the repository walked")
+	}
+	for _, secret := range got {
+		t.Errorf("plaintext %s secret %s at %s: build test credentials with internal/testsecret instead of writing a literal", secret.Provider, secret.Masked, secret.Path)
 	}
 }
