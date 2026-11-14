@@ -26,11 +26,18 @@ func runTrace(ctx context.Context, args []string) error {
 	proxyLogs := flags.String("proxy-events", "", "comma separated proxy event JSONL files")
 	codexConfig := flags.String("codex-config", "", "path to a Codex config.toml for credential wiring")
 	adkSources := flags.String("adk-source", "", "comma separated ADK agent source files for credential wiring")
-	workers := flags.Int("workers", trace.DefaultWorkers, "workers per pipeline stage")
+	workers := flags.Int("workers", trace.DefaultWorkers, "session shard workers")
+	decoders := flags.Int("decoders", 0, "decode workers per source (0 = same as -workers)")
 	buffer := flags.Int("buffer", trace.DefaultBuffer, "bounded channel capacity per stage")
 	asJSON := flags.Bool("json", false, "emit JSON instead of a table")
+	cpuProfile := flags.String("cpuprofile", "", "write a CPU profile to this path")
+	memProfile := flags.String("memprofile", "", "write a heap profile to this path")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("parse trace flags: %w", err)
+	}
+
+	if *decoders <= 0 {
+		*decoders = *workers
 	}
 
 	wiring := &scan.Result{}
@@ -58,16 +65,26 @@ func runTrace(ctx context.Context, args []string) error {
 		sources = append(sources, adkadapter.New(path))
 	}
 	for _, path := range splitList(*proxyLogs) {
-		sources = append(sources, proxylog.New(path))
+		sources = append(sources, proxylog.NewWithWorkers(path, *decoders))
 	}
 	if len(sources) == 0 {
 		return fmt.Errorf("no sources given: %w", errUsage)
 	}
 
+	if *cpuProfile != "" {
+		stop, err := startCPUProfile(*cpuProfile)
+		if err != nil {
+			return err
+		}
+		defer stop()
+	}
+
+	stats := startStats()
 	graph, err := trace.New(trace.Config{Workers: *workers, Buffer: *buffer}, wiring, sources...).Run(ctx)
 	if err != nil {
 		return err
 	}
+	defer stats.report(fmt.Sprintf("trace at %d worker(s)", *workers), graph.Events, "events")
 
 	if *asJSON {
 		encoder := json.NewEncoder(os.Stdout)
@@ -81,6 +98,11 @@ func runTrace(ctx context.Context, args []string) error {
 
 	if graph.Partial {
 		fmt.Fprintln(os.Stderr, "\ninterrupted: output above is partial but valid")
+	}
+	if *memProfile != "" {
+		if err := writeHeapProfile(*memProfile); err != nil {
+			return err
+		}
 	}
 	return nil
 }
