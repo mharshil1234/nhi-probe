@@ -28,7 +28,7 @@ func TestMarshalUnmarshal(t *testing.T) {
 			},
 		},
 		{
-			name: "zero value event",
+			name:  "zero value event",
 			event: Event{},
 		},
 	}
