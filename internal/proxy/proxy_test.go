@@ -1,0 +1,372 @@
+package proxy
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/mharshil1234/nhi-probe/internal/adapter"
+	"github.com/mharshil1234/nhi-probe/internal/event"
+	"github.com/mharshil1234/nhi-probe/internal/redact"
+)
+
+const (
+	toolCallLine = `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"issue_write","arguments":{"method":"create","owner":"octocat-lab","repo":"nhi-lab-demo"}}}` + "\n"
+	initLine     = `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}` + "\n"
+	listLine     = `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}` + "\n"
+	replyLine    = `{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"ok"}]}}` + "\n"
+	labToken     = "gh" + "p_fixturetoken00000000000000000000"
+)
+
+func fixedClock() func() time.Time {
+	stamp := time.Date(2026, time.November, 14, 12, 0, 0, 0, time.UTC)
+	return func() time.Time { return stamp }
+}
+
+type recorder struct {
+	mu     sync.Mutex
+	events []event.Event
+}
+
+func (r *recorder) emit(e event.Event) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.events = append(r.events, e)
+	return nil
+}
+
+func (r *recorder) all() []event.Event {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]event.Event{}, r.events...)
+}
+
+func baseOptions(rec *recorder) Options {
+	return Options{
+		Client:  "codex",
+		Server:  "github",
+		Session: "session-1",
+		Emit:    rec.emit,
+		Now:     fixedClock(),
+	}
+}
+
+func TestStdioForwardsBytesUnchanged(t *testing.T) {
+	rec := &recorder{}
+	payload := initLine + listLine + toolCallLine
+	var upstreamIn, clientOut bytes.Buffer
+
+	err := NewStdio(baseOptions(rec)).Run(context.Background(), Streams{
+		ClientIn:    strings.NewReader(payload),
+		ClientOut:   &clientOut,
+		UpstreamIn:  &upstreamIn,
+		UpstreamOut: strings.NewReader(replyLine),
+	})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if got := upstreamIn.String(); got != payload {
+		t.Errorf("forwarded request bytes differ:\n got %q\nwant %q", got, payload)
+	}
+	if got := clientOut.String(); got != replyLine {
+		t.Errorf("forwarded response bytes differ:\n got %q\nwant %q", got, replyLine)
+	}
+}
+
+func TestStdioEmitsOneEventPerToolsCall(t *testing.T) {
+	rec := &recorder{}
+	payload := initLine + listLine + toolCallLine + toolCallLine
+	var upstreamIn, clientOut bytes.Buffer
+
+	if err := NewStdio(baseOptions(rec)).Run(context.Background(), Streams{
+		ClientIn:    strings.NewReader(payload),
+		ClientOut:   &clientOut,
+		UpstreamIn:  &upstreamIn,
+		UpstreamOut: strings.NewReader(replyLine),
+	}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	got := rec.all()
+	if len(got) != 2 {
+		t.Fatalf("events = %d, want 2 (initialize and tools/list must not emit)", len(got))
+	}
+	for _, e := range got {
+		if e.Kind != adapter.KindToolCall {
+			t.Errorf("kind = %q, want %q", e.Kind, adapter.KindToolCall)
+		}
+		if e.Target != "mcp:github/issue_write" {
+			t.Errorf("target = %q, want mcp:github/issue_write", e.Target)
+		}
+		if e.Agent != "codex" {
+			t.Errorf("agent = %q, want codex", e.Agent)
+		}
+		if e.Source != SourceName {
+			t.Errorf("source = %q, want %q", e.Source, SourceName)
+		}
+		if e.Span != "3" {
+			t.Errorf("span = %q, want the JSON-RPC id", e.Span)
+		}
+	}
+}
+
+func TestStdioDoesNotEmitForResponses(t *testing.T) {
+	rec := &recorder{}
+	var upstreamIn, clientOut bytes.Buffer
+	if err := NewStdio(baseOptions(rec)).Run(context.Background(), Streams{
+		ClientIn:    strings.NewReader(initLine),
+		ClientOut:   &clientOut,
+		UpstreamIn:  &upstreamIn,
+		UpstreamOut: strings.NewReader(toolCallLine),
+	}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if got := rec.all(); len(got) != 0 {
+		t.Errorf("events = %d, want 0; only the client direction is inspected", len(got))
+	}
+}
+
+func TestStdioHandlesMessageWithoutTrailingNewline(t *testing.T) {
+	rec := &recorder{}
+	payload := strings.TrimSuffix(toolCallLine, "\n")
+	var upstreamIn, clientOut bytes.Buffer
+	if err := NewStdio(baseOptions(rec)).Run(context.Background(), Streams{
+		ClientIn:    strings.NewReader(payload),
+		ClientOut:   &clientOut,
+		UpstreamIn:  &upstreamIn,
+		UpstreamOut: strings.NewReader(""),
+	}); err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if upstreamIn.String() != payload {
+		t.Errorf("forwarded %q, want %q", upstreamIn.String(), payload)
+	}
+	if len(rec.all()) != 1 {
+		t.Errorf("events = %d, want 1", len(rec.all()))
+	}
+}
+
+func TestStdioPropagatesEmitError(t *testing.T) {
+	sentinel := errors.New("sentinel")
+	opts := Options{Client: "codex", Server: "github", Now: fixedClock(),
+		Emit: func(event.Event) error { return sentinel }}
+	var upstreamIn, clientOut bytes.Buffer
+	err := NewStdio(opts).Run(context.Background(), Streams{
+		ClientIn:    strings.NewReader(toolCallLine),
+		ClientOut:   &clientOut,
+		UpstreamIn:  &upstreamIn,
+		UpstreamOut: strings.NewReader(""),
+	})
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("Run() error = %v, want wrapped sentinel", err)
+	}
+}
+
+func TestHTTPForwardsBodyAndHeadersUnchanged(t *testing.T) {
+	rec := &recorder{}
+	var gotBody []byte
+	var gotAuth, gotContentType string
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotBody, _ = io.ReadAll(r.Body)
+		gotAuth = r.Header.Get("Authorization")
+		gotContentType = r.Header.Get("Content-Type")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(replyLine))
+	}))
+	defer upstream.Close()
+
+	proxy, err := NewHTTP(baseOptions(rec), upstream.URL, upstream.Client())
+	if err != nil {
+		t.Fatalf("NewHTTP() error = %v", err)
+	}
+	front := httptest.NewServer(proxy)
+	defer front.Close()
+
+	request, err := http.NewRequest(http.MethodPost, front.URL+"/mcp/", strings.NewReader(toolCallLine))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+labToken)
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := front.Client().Do(request)
+	if err != nil {
+		t.Fatalf("proxy request failed: %v", err)
+	}
+	defer response.Body.Close()
+	body, _ := io.ReadAll(response.Body)
+
+	if string(gotBody) != toolCallLine {
+		t.Errorf("upstream body = %q, want %q", gotBody, toolCallLine)
+	}
+	if gotAuth != "Bearer "+labToken {
+		t.Error("Authorization header was not forwarded unchanged")
+	}
+	if gotContentType != "application/json" {
+		t.Errorf("Content-Type = %q, want application/json", gotContentType)
+	}
+	if string(body) != replyLine {
+		t.Errorf("response body = %q, want %q", body, replyLine)
+	}
+	if response.StatusCode != http.StatusOK {
+		t.Errorf("status = %d, want 200", response.StatusCode)
+	}
+}
+
+func TestHTTPFingerprintsBearerHeader(t *testing.T) {
+	rec := &recorder{}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(replyLine))
+	}))
+	defer upstream.Close()
+
+	proxy, err := NewHTTP(baseOptions(rec), upstream.URL, upstream.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := httptest.NewServer(proxy)
+	defer front.Close()
+
+	request, _ := http.NewRequest(http.MethodPost, front.URL, strings.NewReader(toolCallLine))
+	request.Header.Set("Authorization", "Bearer "+labToken)
+	response, err := front.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	_, _ = io.ReadAll(response.Body)
+
+	got := rec.all()
+	if len(got) != 1 {
+		t.Fatalf("events = %d, want 1", len(got))
+	}
+	want := redact.Fingerprint(labToken)
+	if got[0].NHI != want {
+		t.Errorf("NHI = %q, want the bearer fingerprint %q", got[0].NHI, want)
+	}
+}
+
+func TestEventNeverCarriesSecretMaterial(t *testing.T) {
+	rec := &recorder{}
+	opts := baseOptions(rec)
+	opts.Env = []string{"GITHUB_PERSONAL_ACCESS_TOKEN=" + labToken}
+
+	headers := http.Header{}
+	headers.Set("Authorization", "Bearer "+labToken)
+	req, ok := parseToolCall([]byte(toolCallLine))
+	if !ok {
+		t.Fatal("parseToolCall() failed on a tools/call message")
+	}
+	e := opts.toolCallEvent(req, headers)
+
+	encoded, err := event.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), labToken) {
+		t.Error("serialized event contains the full token")
+	}
+	if e.NHI == "" {
+		t.Error("NHI is empty, want a fingerprint")
+	}
+	if len(e.NHI) >= len(labToken) {
+		t.Errorf("NHI length %d looks like raw material, want a short fingerprint", len(e.NHI))
+	}
+}
+
+func TestFingerprintPrecedence(t *testing.T) {
+	req, _ := parseToolCall([]byte(toolCallLine))
+	headers := http.Header{}
+	headers.Set("Authorization", "Bearer "+labToken)
+
+	withHeader := Options{Env: []string{"OTHER=" + "gh" + "p_envtoken0000000000000000000000000"}}
+	if got := withHeader.fingerprint(req, headers); got != redact.Fingerprint(labToken) {
+		t.Errorf("header credential did not win precedence, got %q", got)
+	}
+
+	envOnly := Options{Env: []string{"GITHUB_PERSONAL_ACCESS_TOKEN=" + labToken}}
+	if got := envOnly.fingerprint(req, nil); got == "" {
+		t.Error("env credential was not fingerprinted when no header is present")
+	}
+}
+
+func TestFingerprintFromArguments(t *testing.T) {
+	line := `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"issue_write","arguments":{"token":"` + labToken + `"}}}`
+	req, ok := parseToolCall([]byte(line))
+	if !ok {
+		t.Fatal("parseToolCall() failed")
+	}
+	if got := (Options{}).fingerprint(req, nil); got == "" {
+		t.Error("credential in arguments was not fingerprinted")
+	}
+}
+
+func TestParseToolCallRejectsOtherMessages(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+	}{
+		{name: "initialize", line: initLine},
+		{name: "tools/list", line: listLine},
+		{name: "response", line: replyLine},
+		{name: "malformed", line: `{"jsonrpc":`},
+		{name: "tools/call without name", line: `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{}}`},
+		{name: "empty", line: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, ok := parseToolCall([]byte(tt.line)); ok {
+				t.Errorf("parseToolCall(%q) = true, want false", tt.line)
+			}
+		})
+	}
+}
+
+func TestHTTPReportsUpstreamFailure(t *testing.T) {
+	rec := &recorder{}
+	proxy, err := NewHTTP(baseOptions(rec), "http://127.0.0.1:1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorderW := httptest.NewRecorder()
+	proxy.ServeHTTP(recorderW, httptest.NewRequest(http.MethodPost, "/", strings.NewReader(toolCallLine)))
+	if recorderW.Code != http.StatusBadGateway {
+		t.Errorf("status = %d, want 502", recorderW.Code)
+	}
+}
+
+func TestNewHTTPRejectsBadUpstream(t *testing.T) {
+	if _, err := NewHTTP(Options{}, "://nope", nil); err == nil {
+		t.Fatal("NewHTTP() error = nil, want parse error")
+	}
+}
+
+func TestToolCallEventShapeMatchesSpec(t *testing.T) {
+	rec := &recorder{}
+	req, _ := parseToolCall([]byte(toolCallLine))
+	e := baseOptions(rec).toolCallEvent(req, nil)
+
+	encoded, err := event.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"ts", "source", "session", "span", "parent_span", "agent", "kind", "target", "nhi"} {
+		if _, ok := fields[name]; !ok {
+			t.Errorf("event JSON missing %q", name)
+		}
+	}
+}
