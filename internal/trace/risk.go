@@ -101,6 +101,9 @@ func unusedRisks(edges []Edge, wiring *scan.Result) []Risk {
 	used := make(map[string]bool)
 	for _, e := range edges {
 		used[e.NHI] = true
+		if e.Alias != "" {
+			used[e.Alias] = true
+		}
 	}
 	var out []Risk
 	seen := make(map[string]bool)

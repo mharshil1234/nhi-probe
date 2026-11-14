@@ -83,3 +83,13 @@ func (r *Result) ServerFor(agent, tool string) (string, bool) {
 	}
 	return "", false
 }
+
+func (r *Result) WiringsFor(agent, server string) []Wiring {
+	var out []Wiring
+	for _, w := range r.Wirings {
+		if w.Agent == agent && w.Server == server {
+			out = append(out, w)
+		}
+	}
+	return out
+}

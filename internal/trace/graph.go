@@ -21,14 +21,16 @@ type EdgeKey struct {
 }
 
 type Edge struct {
-	NHI       string    `json:"nhi"`
-	Agent     string    `json:"agent"`
-	Path      string    `json:"path"`
-	Use       Use       `json:"use"`
-	Calls     int       `json:"calls"`
-	FirstSeen time.Time `json:"first_seen"`
-	LastSeen  time.Time `json:"last_seen"`
-	Inferred  bool      `json:"inferred"`
+	NHI        string    `json:"nhi"`
+	Agent      string    `json:"agent"`
+	Path       string    `json:"path"`
+	Use        Use       `json:"use"`
+	Calls      int       `json:"calls"`
+	FirstSeen  time.Time `json:"first_seen"`
+	LastSeen   time.Time `json:"last_seen"`
+	Inferred   bool      `json:"inferred"`
+	Reconciled bool      `json:"reconciled,omitempty"`
+	Alias      string    `json:"alias,omitempty"`
 }
 
 func (e Edge) key() EdgeKey {
@@ -69,6 +71,10 @@ func merge(a, b Edge) Edge {
 		out.LastSeen = b.LastSeen
 	}
 	out.Inferred = a.Inferred || b.Inferred
+	out.Reconciled = a.Reconciled || b.Reconciled
+	if out.Alias == "" {
+		out.Alias = b.Alias
+	}
 	return out
 }
 
@@ -93,9 +99,17 @@ func (t *table) sorted() []Edge {
 }
 
 type Graph struct {
-	Edges    []Edge `json:"edges"`
-	Risks    []Risk `json:"risks"`
-	Sessions int    `json:"sessions"`
-	Events   int    `json:"events"`
-	Partial  bool   `json:"partial"`
+	Edges      []Edge       `json:"edges"`
+	Risks      []Risk       `json:"risks"`
+	Reconciled []Reconciled `json:"reconciled,omitempty"`
+	Sessions   int          `json:"sessions"`
+	Events     int          `json:"events"`
+	Partial    bool         `json:"partial"`
+}
+
+type Reconciled struct {
+	Reference   string `json:"reference"`
+	Fingerprint string `json:"fingerprint"`
+	Agent       string `json:"agent"`
+	Server      string `json:"server"`
 }

@@ -50,3 +50,16 @@ func TestSharedRiskNeedsThreeAgents(t *testing.T) {
 		t.Fatalf("sharedRisks() with 3 agents = %+v, want one shared_nhi", got)
 	}
 }
+
+func TestUnusedRiskCountsReconciledAlias(t *testing.T) {
+	wiring := &scan.Result{}
+	wiring.Add(scan.Wiring{Agent: "coder_agent", Server: "github", EnvVar: "GITHUB_PAT_CODER"})
+
+	edges := []Edge{{
+		NHI: "fp:291c139d9921", Alias: "env:GITHUB_PAT_CODER", Reconciled: true,
+		Agent: "coder_agent", Use: UseImplicit, Calls: 1,
+	}}
+	if got := unusedRisks(edges, wiring); len(got) != 0 {
+		t.Errorf("unusedRisks() = %+v, want none: the reference was used, then reconciled to a fingerprint", got)
+	}
+}

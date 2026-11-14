@@ -153,13 +153,14 @@ func (t *Tracer) Run(ctx context.Context) (Graph, error) {
 		final.mergeAll(local)
 	}
 
-	edges := final.sorted()
+	edges, bound := reconcile(final.sorted(), t.wiring)
 	graph := Graph{
-		Edges:    edges,
-		Risks:    risks(edges, t.wiring),
-		Sessions: sessions,
-		Events:   events,
-		Partial:  ctx.Err() != nil,
+		Edges:      edges,
+		Risks:      risks(edges, t.wiring),
+		Reconciled: reconciledReport(bound),
+		Sessions:   sessions,
+		Events:     events,
+		Partial:    ctx.Err() != nil,
 	}
 
 	readMu.Lock()
@@ -175,4 +176,20 @@ func shardFor(session string, workers int) int {
 	digest := fnv.New32a()
 	digest.Write([]byte(session))
 	return int(digest.Sum32() % uint32(workers))
+}
+
+func reconciledReport(bound []binding) []Reconciled {
+	if len(bound) == 0 {
+		return nil
+	}
+	out := make([]Reconciled, 0, len(bound))
+	for _, b := range bound {
+		out = append(out, Reconciled{
+			Reference:   b.env,
+			Fingerprint: fingerprintPrefix + b.fingerprint,
+			Agent:       b.agent,
+			Server:      b.server,
+		})
+	}
+	return out
 }

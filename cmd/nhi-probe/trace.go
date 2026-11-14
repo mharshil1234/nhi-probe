@@ -89,11 +89,20 @@ func printGraph(graph trace.Graph) error {
 	writer := tabwriter.NewWriter(os.Stdout, 0, 8, 2, ' ', 0)
 	fmt.Fprintln(writer, "NHI\tAGENT\tUSE\tCALLS\tINFERRED\tFIRST SEEN\tPATH")
 	for _, e := range graph.Edges {
+		nhi := e.NHI
+		if e.Alias != "" {
+			nhi += " (" + e.Alias + ")"
+		}
 		fmt.Fprintf(writer, "%s\t%s\t%s\t%d\t%t\t%s\t%s\n",
-			e.NHI, e.Agent, e.Use, e.Calls, e.Inferred, e.FirstSeen.Format("15:04:05"), e.Path)
+			nhi, e.Agent, e.Use, e.Calls, e.Inferred, e.FirstSeen.Format("15:04:05"), e.Path)
 	}
 	if err := writer.Flush(); err != nil {
 		return fmt.Errorf("write edge table: %w", err)
+	}
+
+	for _, r := range graph.Reconciled {
+		fmt.Fprintf(os.Stderr, "reconciled %s to %s (observed on %s against %s)\n",
+			r.Reference, r.Fingerprint, r.Agent, r.Server)
 	}
 
 	if len(graph.Risks) > 0 {
