@@ -1,0 +1,5 @@
+{"ts":"2026-11-15T09:54:55.109518579Z","source":"proxy","session":"adk-slack","span":"3","parent_span":"","agent":"slack_agent","kind":"tool_call","target":"mcp:slack/slack_list_channels","nhi":"7c32ae926d88","nhis":["7c32ae926d88"]}
+{"ts":"2026-11-15T09:55:20.789749313Z","source":"proxy","session":"adk-slack","span":"4","parent_span":"","agent":"slack_agent","kind":"tool_call","target":"mcp:slack/slack_get_channel_history","nhi":"7c32ae926d88","nhis":["7c32ae926d88"]}
+{"ts":"2026-11-15T13:04:56.950791479Z","source":"proxy","session":"adk-slack","span":"3","parent_span":"","agent":"slack_agent","kind":"tool_call","target":"mcp:slack/slack_list_channels","nhi":"7c32ae926d88","nhis":["7c32ae926d88"]}
+{"ts":"2026-11-15T13:07:06.240426597Z","source":"proxy","session":"adk-slack","span":"5","parent_span":"","agent":"slack_agent","kind":"tool_call","target":"mcp:slack/slack_list_channels","nhi":"7c32ae926d88","nhis":["7c32ae926d88"]}
+{"ts":"2026-11-15T13:09:05.817041745Z","source":"proxy","session":"adk-slack","span":"7","parent_span":"","agent":"slack_agent","kind":"tool_call","target":"mcp:slack/slack_post_message","nhi":"7c32ae926d88","nhis":["7c32ae926d88"]}

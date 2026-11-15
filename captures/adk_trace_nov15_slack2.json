@@ -1,0 +1,170 @@
+{
+ "projectId": "fixture-project-000000000000",
+ "traceId": "00000000000000000000000000000000",
+ "spans": [
+  {
+   "spanId": "0000000000000000001",
+   "kind": "RPC_SERVER",
+   "name": "POST /run_sse",
+   "startTime": "2026-11-15T13:07:03.920475387Z",
+   "endTime": "2026-11-15T13:07:08.723891169Z",
+   "labels": {
+    "gcp.project_id": "fixture-project-000000000000",
+    "http.request.method": "POST",
+    "http.response.status_code": "200",
+    "url.path": "/run_sse",
+    "server.port": "8000",
+    "network.protocol.version": "1.1",
+    "url.scheme": "http",
+    "/http/route": "/run_sse",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "server.address": "127.0.0.1"
+   }
+  },
+  {
+   "spanId": "00000000000000000002",
+   "name": "fastapi.dependencies",
+   "startTime": "2026-11-15T13:07:03.921535739Z",
+   "endTime": "2026-11-15T13:07:03.921751026Z",
+   "parentSpanId": "0000000000000000001",
+   "labels": {
+    "gcp.project_id": "fixture-project-000000000000",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "code.function.name": "google.adk.cli.api_server.ApiServer._register_production_endpoints.<locals>.run_agent_sse"
+   }
+  },
+  {
+   "spanId": "00000000000000000003",
+   "name": "fastapi.endpoint",
+   "startTime": "2026-11-15T13:07:03.921879703Z",
+   "endTime": "2026-11-15T13:07:03.926085101Z",
+   "parentSpanId": "0000000000000000001",
+   "labels": {
+    "code.function.name": "google.adk.cli.api_server.ApiServer._register_production_endpoints.<locals>.run_agent_sse",
+    "gcp.project_id": "fixture-project-000000000000",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0"
+   }
+  },
+  {
+   "spanId": "0000000000000000004",
+   "name": "invoke_workflow slack_agent",
+   "startTime": "2026-11-15T13:07:03.932269435Z",
+   "endTime": "2026-11-15T13:07:08.723393914Z",
+   "parentSpanId": "0000000000000000001",
+   "labels": {
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.workflow.name": "slack_agent",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.operation.name": "invoke_workflow"
+   }
+  },
+  {
+   "spanId": "0000000000000000005",
+   "name": "invoke_agent slack_agent",
+   "startTime": "2026-11-15T13:07:03.941058396Z",
+   "endTime": "2026-11-15T13:07:08.722966074Z",
+   "parentSpanId": "0000000000000000004",
+   "labels": {
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.agent.name": "slack_agent",
+    "gen_ai.operation.name": "invoke_agent",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.agent.description": "An agent that reads and posts Slack messages through MCP.",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0"
+   }
+  },
+  {
+   "spanId": "00000000000000000006",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send tools/list",
+   "startTime": "2026-11-15T13:07:03.943511367Z",
+   "endTime": "2026-11-15T13:07:03.945058738Z",
+   "parentSpanId": "0000000000000000005",
+   "labels": {
+    "jsonrpc.request.id": "4",
+    "mcp.method.name": "tools/list",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "0000000000000000007",
+   "name": "generate_content gemini-3.8-flash",
+   "startTime": "2026-11-15T13:07:03.946382908Z",
+   "endTime": "2026-11-15T13:07:06.231281823Z",
+   "parentSpanId": "0000000000000000005",
+   "labels": {
+    "gen_ai.request.model": "gemini-3.8-flash",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.usage.reasoning.output_tokens": "67",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000002",
+    "gen_ai.tool.definitions": "[{\"name\":\"transfer_to_agent\",\"description\":\"Transfer the query to another agent.\\n\\nUse this tool to hand off control to another agent that is more suitable to\\nanswer the user's query according to the agent's descriptio ...[tool definitions elided for fixture]",
+    "gen_ai.agent.name": "slack_agent",
+    "gcp.vertex.agent.invocation_id": "e-00000000-0000-4000-8000-000000000001",
+    "gen_ai.usage.output_tokens": "79",
+    "gen_ai.provider.name": "gcp.vertex_ai",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.usage.input_tokens": "5608",
+    "gen_ai.operation.name": "generate_content",
+    "gen_ai.response.finish_reasons": "stop"
+   }
+  },
+  {
+   "spanId": "000000000000000008",
+   "name": "execute_tool slack_list_channels",
+   "startTime": "2026-11-15T13:07:06.239948467Z",
+   "endTime": "2026-11-15T13:07:06.559931048Z",
+   "parentSpanId": "0000000000000000005",
+   "labels": {
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": "slack_list_channels",
+    "gen_ai.tool.type": "McpTool",
+    "gen_ai.tool.call.id": "call_0000000000000001",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000003",
+    "gen_ai.agent.name": "slack_agent",
+    "gen_ai.tool.description": "List public or pre-defined channels in the workspace with pagination",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "0000000000000000009",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send tools/call slack_list_channels",
+   "startTime": "2026-11-15T13:07:06.240181185Z",
+   "endTime": "2026-11-15T13:07:06.558818838Z",
+   "parentSpanId": "000000000000000008",
+   "labels": {
+    "mcp.method.name": "tools/call",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "jsonrpc.request.id": "5",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "0000000000000000010",
+   "name": "generate_content gemini-3.8-flash",
+   "startTime": "2026-11-15T13:07:06.573366592Z",
+   "endTime": "2026-11-15T13:07:08.712634960Z",
+   "parentSpanId": "0000000000000000005",
+   "labels": {
+    "gen_ai.usage.input_tokens": "6597",
+    "gen_ai.request.model": "gemini-3.8-flash",
+    "gen_ai.usage.output_tokens": "160",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.tool.definitions": "[{\"name\":\"transfer_to_agent\",\"description\":\"Transfer the query to another agent.\\n\\nUse this tool to hand off control to another agent that is more suitable to\\nanswer the user's query according to the agent's descriptio ...[tool definitions elided for fixture]",
+    "gen_ai.response.finish_reasons": "stop",
+    "gen_ai.operation.name": "generate_content",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000004",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.provider.name": "gcp.vertex_ai",
+    "gen_ai.agent.name": "slack_agent",
+    "gen_ai.usage.reasoning.output_tokens": "16",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gcp.vertex.agent.invocation_id": "e-00000000-0000-4000-8000-000000000001"
+   }
+  }
+ ]
+}

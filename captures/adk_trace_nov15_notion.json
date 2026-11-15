@@ -1,0 +1,309 @@
+{
+ "projectId": "fixture-project-000000000000",
+ "traceId": "00000000000000000000000000000000",
+ "spans": [
+  {
+   "spanId": "00000000000000000001",
+   "kind": "RPC_SERVER",
+   "name": "POST /run_sse",
+   "startTime": "2026-11-15T13:03:18.089459883Z",
+   "endTime": "2026-11-15T13:03:45.360982395Z",
+   "labels": {
+    "server.port": "8000",
+    "http.request.method": "POST",
+    "server.address": "127.0.0.1",
+    "url.scheme": "http",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "/http/route": "/run_sse",
+    "url.path": "/run_sse",
+    "gcp.project_id": "fixture-project-000000000000",
+    "http.response.status_code": "200",
+    "network.protocol.version": "1.1"
+   }
+  },
+  {
+   "spanId": "000000000000000002",
+   "name": "fastapi.dependencies",
+   "startTime": "2026-11-15T13:03:18.090313994Z",
+   "endTime": "2026-11-15T13:03:18.090486259Z",
+   "parentSpanId": "00000000000000000001",
+   "labels": {
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "code.function.name": "google.adk.cli.api_server.ApiServer._register_production_endpoints.<locals>.run_agent_sse",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "00000000000000000003",
+   "name": "fastapi.endpoint",
+   "startTime": "2026-11-15T13:03:18.090584262Z",
+   "endTime": "2026-11-15T13:03:18.094665729Z",
+   "parentSpanId": "00000000000000000001",
+   "labels": {
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "code.function.name": "google.adk.cli.api_server.ApiServer._register_production_endpoints.<locals>.run_agent_sse",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "00000000000000000004",
+   "name": "invoke_workflow coder_agent",
+   "startTime": "2026-11-15T13:03:18.100419919Z",
+   "endTime": "2026-11-15T13:03:45.360436872Z",
+   "parentSpanId": "00000000000000000001",
+   "labels": {
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.operation.name": "invoke_workflow",
+    "gen_ai.workflow.name": "coder_agent",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "spanId": "00000000000000000005",
+   "name": "invoke_agent coder_agent",
+   "startTime": "2026-11-15T13:03:18.117360587Z",
+   "endTime": "2026-11-15T13:03:30.326755548Z",
+   "parentSpanId": "00000000000000000004",
+   "labels": {
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.agent.name": "coder_agent",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.agent.description": "An agent that interacts with GitHub through MCP.",
+    "gen_ai.operation.name": "invoke_agent"
+   }
+  },
+  {
+   "spanId": "00000000000000000006",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send tools/list",
+   "startTime": "2026-11-15T13:03:18.119466111Z",
+   "endTime": "2026-11-15T13:03:22.731211503Z",
+   "parentSpanId": "00000000000000000005",
+   "labels": {
+    "gcp.project_id": "fixture-project-000000000000",
+    "jsonrpc.request.id": "4",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "mcp.method.name": "tools/list"
+   }
+  },
+  {
+   "spanId": "0000000000000000007",
+   "name": "generate_content gemini-3.8-flash",
+   "startTime": "2026-11-15T13:03:22.733740642Z",
+   "endTime": "2026-11-15T13:03:30.311119968Z",
+   "parentSpanId": "00000000000000000005",
+   "labels": {
+    "gcp.vertex.agent.invocation_id": "e-00000000-0000-4000-8000-000000000001",
+    "gen_ai.request.model": "gemini-3.8-flash",
+    "gen_ai.agent.name": "coder_agent",
+    "gen_ai.usage.output_tokens": "161",
+    "gen_ai.usage.reasoning.output_tokens": "138",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000002",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.provider.name": "gcp.vertex_ai",
+    "gen_ai.operation.name": "generate_content",
+    "gen_ai.response.finish_reasons": "stop",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.usage.input_tokens": "4318",
+    "gen_ai.tool.definitions": "[{\"name\":\"transfer_to_agent\",\"description\":\"Transfer the query to another agent.\\n\\nUse this tool to hand off control to another agent that is more suitable to\\nanswer the user's query according to the agent's descriptio ...[tool definitions elided for fixture]",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "0000000000000000008",
+   "name": "execute_tool transfer_to_agent",
+   "startTime": "2026-11-15T13:03:30.321073346Z",
+   "endTime": "2026-11-15T13:03:30.321822842Z",
+   "parentSpanId": "00000000000000000005",
+   "labels": {
+    "gen_ai.tool.name": "transfer_to_agent",
+    "gen_ai.tool.call.id": "call_0000000000000001",
+    "gen_ai.tool.type": "TransferToAgentTool",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000003",
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.agent.name": "coder_agent",
+    "gen_ai.tool.description": "Transfer the query to another agent.\n\nUse this tool to hand off control to another agent that is more suitable to\nanswer the user's query according to the agent's description.\n\nArgs:\n  agent_name: the agent name to transfer to.",
+    "gcp.project_id": "fixture-project-000000000000",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0"
+   }
+  },
+  {
+   "spanId": "00000000000000000009",
+   "name": "invoke_agent notion_agent",
+   "startTime": "2026-11-15T13:03:30.327477711Z",
+   "endTime": "2026-11-15T13:03:45.359883940Z",
+   "parentSpanId": "00000000000000000004",
+   "labels": {
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.operation.name": "invoke_agent",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.agent.description": "An agent that reads the Notion workspace through MCP.",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.agent.name": "notion_agent"
+   }
+  },
+  {
+   "spanId": "0000000000000000010",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send initialize",
+   "startTime": "2026-11-15T13:03:30.331281740Z",
+   "endTime": "2026-11-15T13:03:31.988302770Z",
+   "parentSpanId": "00000000000000000009",
+   "labels": {
+    "jsonrpc.request.id": "1",
+    "mcp.method.name": "initialize",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "0000000000000000011",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send tools/list",
+   "startTime": "2026-11-15T13:03:31.988811496Z",
+   "endTime": "2026-11-15T13:03:31.994178960Z",
+   "parentSpanId": "00000000000000000009",
+   "labels": {
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gcp.project_id": "fixture-project-000000000000",
+    "jsonrpc.request.id": "2",
+    "mcp.method.name": "tools/list"
+   }
+  },
+  {
+   "spanId": "00000000000000000012",
+   "name": "generate_content gemini-3.8-flash",
+   "startTime": "2026-11-15T13:03:31.996098492Z",
+   "endTime": "2026-11-15T13:03:38.772408469Z",
+   "parentSpanId": "00000000000000000009",
+   "labels": {
+    "gen_ai.response.finish_reasons": "stop",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000004",
+    "gen_ai.request.model": "gemini-3.8-flash",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.usage.output_tokens": "72",
+    "gcp.vertex.agent.invocation_id": "e-00000000-0000-4000-8000-000000000001",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.usage.reasoning.output_tokens": "53",
+    "gen_ai.usage.input_tokens": "3322",
+    "gen_ai.agent.name": "notion_agent",
+    "gen_ai.provider.name": "gcp.vertex_ai",
+    "gen_ai.operation.name": "generate_content",
+    "gen_ai.tool.definitions": "[{\"name\":\"transfer_to_agent\",\"description\":\"Transfer the query to another agent.\\n\\nUse this tool to hand off control to another agent that is more suitable to\\nanswer the user's query according to the agent's descriptio ...[tool definitions elided for fixture]",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001"
+   }
+  },
+  {
+   "spanId": "00000000000000000013",
+   "name": "execute_tool API-post-search",
+   "startTime": "2026-11-15T13:03:38.781634468Z",
+   "endTime": "2026-11-15T13:03:39.953066987Z",
+   "parentSpanId": "00000000000000000009",
+   "labels": {
+    "gen_ai.tool.description": "Notion | Search by title\nError Responses:\n400: Bad request",
+    "gen_ai.tool.call.id": "call_0000000000000002",
+    "gen_ai.tool.name": "API-post-search",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000005",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.agent.name": "notion_agent",
+    "gen_ai.tool.type": "McpTool",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.operation.name": "execute_tool"
+   }
+  },
+  {
+   "spanId": "0000000000000000014",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send tools/call API-post-search",
+   "startTime": "2026-11-15T13:03:38.782021689Z",
+   "endTime": "2026-11-15T13:03:39.952484227Z",
+   "parentSpanId": "00000000000000000013",
+   "labels": {
+    "mcp.method.name": "tools/call",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "jsonrpc.request.id": "3",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  },
+  {
+   "spanId": "00000000000000000015",
+   "name": "generate_content gemini-3.8-flash",
+   "startTime": "2026-11-15T13:03:39.966346643Z",
+   "endTime": "2026-11-15T13:03:41.927323487Z",
+   "parentSpanId": "00000000000000000009",
+   "labels": {
+    "gen_ai.tool.definitions": "[{\"name\":\"transfer_to_agent\",\"description\":\"Transfer the query to another agent.\\n\\nUse this tool to hand off control to another agent that is more suitable to\\nanswer the user's query according to the agent's descriptio ...[tool definitions elided for fixture]",
+    "gen_ai.agent.name": "notion_agent",
+    "gen_ai.usage.output_tokens": "116",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000006",
+    "gen_ai.request.model": "gemini-3.8-flash",
+    "gen_ai.response.finish_reasons": "stop",
+    "gcp.project_id": "fixture-project-000000000000",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.usage.reasoning.output_tokens": "62",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gcp.vertex.agent.invocation_id": "e-00000000-0000-4000-8000-000000000001",
+    "gen_ai.provider.name": "gcp.vertex_ai",
+    "gen_ai.operation.name": "generate_content",
+    "gen_ai.usage.input_tokens": "3849"
+   }
+  },
+  {
+   "spanId": "0000000000000000016",
+   "name": "execute_tool API-retrieve-page-markdown",
+   "startTime": "2026-11-15T13:03:41.935268647Z",
+   "endTime": "2026-11-15T13:03:42.267251342Z",
+   "parentSpanId": "00000000000000000009",
+   "labels": {
+    "gen_ai.operation.name": "execute_tool",
+    "gen_ai.tool.name": "API-retrieve-page-markdown",
+    "gen_ai.tool.call.id": "call_0000000000000003",
+    "gen_ai.tool.type": "McpTool",
+    "gcp.project_id": "fixture-project-000000000000",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.agent.name": "notion_agent",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000007",
+    "gen_ai.tool.description": "Notion | Retrieve a page as Markdown\nError Responses:\n400: Bad request\n403: The integration lacks the read/update content capability required for this page.\n404: Page not found or not shared with the integration.\n429: Rate limited."
+   }
+  },
+  {
+   "spanId": "0000000000000000017",
+   "kind": "RPC_CLIENT",
+   "name": "MCP send tools/call API-retrieve-page-markdown",
+   "startTime": "2026-11-15T13:03:41.935705441Z",
+   "endTime": "2026-11-15T13:03:42.266621171Z",
+   "parentSpanId": "0000000000000000016",
+   "labels": {
+    "gcp.project_id": "fixture-project-000000000000",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "jsonrpc.request.id": "4",
+    "mcp.method.name": "tools/call"
+   }
+  },
+  {
+   "spanId": "0000000000000000018",
+   "name": "generate_content gemini-3.8-flash",
+   "startTime": "2026-11-15T13:03:42.280372909Z",
+   "endTime": "2026-11-15T13:03:45.292078495Z",
+   "parentSpanId": "00000000000000000009",
+   "labels": {
+    "gen_ai.tool.definitions": "[{\"name\":\"transfer_to_agent\",\"description\":\"Transfer the query to another agent.\\n\\nUse this tool to hand off control to another agent that is more suitable to\\nanswer the user's query according to the agent's descriptio ...[tool definitions elided for fixture]",
+    "gen_ai.usage.output_tokens": "363",
+    "gen_ai.response.finish_reasons": "stop",
+    "gen_ai.conversation.id": "00000000-0000-4000-8000-000000000001",
+    "gen_ai.usage.input_tokens": "4157",
+    "gen_ai.provider.name": "gcp.vertex_ai",
+    "gen_ai.operation.name": "generate_content",
+    "gen_ai.agent.name": "notion_agent",
+    "gcp.vertex.agent.invocation_id": "e-00000000-0000-4000-8000-000000000001",
+    "gen_ai.usage.reasoning.output_tokens": "141",
+    "gcp.vertex.agent.event_id": "00000000-0000-4000-8000-000000000008",
+    "g.co/agent": "opentelemetry-python 1.45.2; google-cloud-trace-exporter 1.15.0",
+    "gen_ai.request.model": "gemini-3.8-flash",
+    "gcp.project_id": "fixture-project-000000000000"
+   }
+  }
+ ]
+}

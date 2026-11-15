@@ -1,0 +1,4 @@
+{"ts":"2026-11-15T09:53:45.4063663Z","source":"proxy","session":"adk-notion","span":"3","parent_span":"","agent":"notion_agent","kind":"tool_call","target":"mcp:notion/API-post-search","nhi":"383105a92102","nhis":["383105a92102"]}
+{"ts":"2026-11-15T09:53:49.472938088Z","source":"proxy","session":"adk-notion","span":"4","parent_span":"","agent":"notion_agent","kind":"tool_call","target":"mcp:notion/API-post-search","nhi":"383105a92102","nhis":["383105a92102"]}
+{"ts":"2026-11-15T13:03:38.78237363Z","source":"proxy","session":"adk-notion","span":"3","parent_span":"","agent":"notion_agent","kind":"tool_call","target":"mcp:notion/API-post-search","nhi":"383105a92102","nhis":["383105a92102"]}
+{"ts":"2026-11-15T13:03:41.936070016Z","source":"proxy","session":"adk-notion","span":"4","parent_span":"","agent":"notion_agent","kind":"tool_call","target":"mcp:notion/API-retrieve-page-markdown","nhi":"383105a92102","nhis":["383105a92102"]}
