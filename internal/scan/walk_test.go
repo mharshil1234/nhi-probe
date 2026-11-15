@@ -2,11 +2,13 @@ package scan
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mharshil1234/nhi-probe/internal/redact"
 )
@@ -151,6 +153,25 @@ func TestWalkHonoursCancelledContext(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Errorf("secrets = %+v, want none from a cancelled walk", got)
+	}
+}
+
+func TestWalkCancelledMidWalkReturnsCleanly(t *testing.T) {
+	files := make(map[string]string, 2000)
+	for i := 0; i < 2000; i++ {
+		files[filepath.Join(fmt.Sprintf("d%02d", i%40), fmt.Sprintf("f%04d.env", i))] = "K=" + fakeGitHubPAT + "\n"
+	}
+	root := tree(t, files)
+
+	for _, delay := range []time.Duration{0, 100 * time.Microsecond, time.Millisecond, 5 * time.Millisecond} {
+		ctx, cancel := context.WithCancel(context.Background())
+		timer := time.AfterFunc(delay, cancel)
+		_, _, err := NewWalker(4).Walk(ctx, root)
+		timer.Stop()
+		cancel()
+		if err != nil {
+			t.Fatalf("Walk() cancelled after %s: error = %v, want nil with partial output", delay, err)
+		}
 	}
 }
 

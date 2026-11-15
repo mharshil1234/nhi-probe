@@ -74,7 +74,9 @@ func (w *Walker) Walk(ctx context.Context, root string) ([]Secret, WalkStats, er
 		workers sync.WaitGroup
 	)
 
+	producerDone := make(chan struct{})
 	producer := func() {
+		defer close(producerDone)
 		defer close(paths)
 		walkErr = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
@@ -129,6 +131,7 @@ func (w *Walker) Walk(ctx context.Context, root string) ([]Secret, WalkStats, er
 		}()
 	}
 	workers.Wait()
+	<-producerDone
 
 	if walkErr != nil && ctx.Err() == nil {
 		return nil, stats, fmt.Errorf("walk %s: %w", root, walkErr)
