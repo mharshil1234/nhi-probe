@@ -4,7 +4,13 @@ Every claim is backed by a source link or by redacted evidence from the lab in `
 and `results/`. No full secret appears in this repository: credentials are written as a
 12-hex SHA-256 fingerprint plus a first-4/last-4 mask.
 
-**The lab.** Two real agents, four lab credentials, one agent-to-agent hop.
+**The lab.** Two real agents, four lab credentials, one agent-to-agent hop. The proxy
+captures from 15 November show four distinct fingerprints, one per credential, so the
+two GitHub PATs are proven to be different tokens. The evidence spans three days:
+
+- Codex session log: 12 November
+- ADK Cloud Trace export: 14 November
+- proxy captures of both agents: 15 November
 
 - **Codex CLI** on this machine, wired to three MCP servers, one per Codex attachment
   mechanism:
@@ -22,8 +28,8 @@ and `results/`. No full secret appears in this repository: credentials are writt
 ### The lab agents
 
 **Codex CLI** reads `~/.codex/config.toml` (TOML, plaintext, mode `0600` on the lab
-machine). It offers three ways to attach a credential to an MCP server, and the lab uses
-all three (`captures/codex_config.toml`):
+machine). It offers three ways to attach a credential to an MCP server, and the lab used
+all three when `captures/codex_config.toml` was taken on 15 November:
 
 ```toml
 [mcp_servers.github]                          # remote: the NAME of a variable
@@ -36,6 +42,10 @@ NOTION_TOKEN = "<redacted>"
 [mcp_servers.slack]                           # stdio: names forwarded from the shell
 env_vars = ["SLACK_BOT_TOKEN", "SLACK_TEAM_ID"]
 ```
+
+Since that capture, Notion has been moved from the literal to `env_vars`.
+`results/scan.live.txt`, a scan of the live config, shows all three servers as
+`env_name_resolved`, with no secret in the file.
 
 Codex's *own* login is a second NHI. By default it is cached in plaintext at
 `~/.codex/auth.json`. The `cli_auth_credentials_store` setting selects `file` (the
@@ -57,11 +67,12 @@ The variable name is a string literal in plaintext source, so static parsing fin
 wiring but not the value. ADK's Python `StreamableHTTPConnectionParams` takes a `headers`
 dict, and `tool_filter` limits the tools the model sees
 ([ADK MCP tools](https://adk.dev/tools-custom/mcp-tools/)). The model calls go to Vertex
-AI under **Application Default Credentials**. The lab created a service account,
-`nhi-lab-agent`, but set ADC with `gcloud auth application-default login`, which
-authorizes as the *user* who logged in. **Which principal actually signed the Vertex AI
-calls has not yet been confirmed from the audit log**, so this document does not claim
-one.
+AI under **Application Default Credentials**. ADC was set with
+`gcloud auth application-default login`, so the credential is an `authorized_user`, the
+person who logged in. The project's only service account is `multi-agent-runtime`.
+**Which principal signed the Vertex AI calls is not established.** A Cloud Audit Logs
+query for `aiplatform.googleapis.com` returned no entries, and this document does not
+claim one.
 
 ### Three more well-known agents
 
@@ -211,21 +222,29 @@ comes from `gcp.vertex.agent.invocation_id`, then `gen_ai.conversation.id`, then
 
 `nhi-probe proxy` emits one event per `tools/call`. It is the only source that sees a
 credential, recording the fingerprint of every one it finds in headers, arguments and
-(opt-in) the environment (`captures/proxy_events.jsonl`).
+(opt-in) the environment. Evidence: `captures/proxy_adk.jsonl` and
+`captures/proxy_codex_{github,notion,slack}.jsonl`. These record 13 `tools/call` events on
+15 November: 2 from `coder_agent` against GitHub, and 11 from Codex across all three
+servers, including two Slack `slack_post_message` writes.
 
-**Proves:** stage 4, i.e. *which distinct secret*. **Misses:** everything not routed
+**Proves:** stage 4, i.e. *which distinct secret*. It is the only source in the lab that
+distinguishes the two GitHub PATs (`fp:979b495122b7` for Codex, `fp:a67b34875d4a` for
+`coder_agent`). **Misses:** everything not routed
 through it, any stdio server's inherited environment, and agent topology. The agent name
 on an event is the one the operator gave it.
 
 ### Why the sources must be joined
 
 The proxy knows *which credential*; the session log and the trace know *which agent* and
-*which tool*; delegation is in neither. The proxy reports `fp:291c139d9921` and the
+*which tool*; delegation is in neither. The proxy reports `fp:a67b34875d4a` and the
 config reports `env:GITHUB_PAT_CODER`. `trace` **reconciles** the two only when exactly
 one fingerprint and exactly one wiring exist for an (agent, server) pair. Given two of
-either, it refuses, because a wrong binding is worse than none. The committed proxy event
-and ADK trace come from two runs on the same day (18:50 and 15:22 UTC). The binding is
-therefore an inference across runs and is labelled one.
+either, it refuses, because a wrong binding is worse than none.
+
+In the lab, the fingerprints come from 15 November and the delegation chain from the
+14 November trace. The `root_agent` row therefore carries `fp:a67b34875d4a` by
+inference across days and is labelled `inferred`. It is correct only if the same PAT
+was exported on both days.
 
 ---
 
@@ -283,7 +302,7 @@ the lab.
 credential causes another agent's credential to be spent. From `results/trace.txt`:
 
 ```
-token_passthrough  high  fp:291c139d9921  root_agent  credential reached through 1 delegating agent(s) that are not wired to it
+token_passthrough  high  fp:a67b34875d4a  root_agent  credential reached through 1 delegating agent(s) that are not wired to it
 ```
 
 Auditing which process reads which variable shows only `coder_agent`, but the effective
@@ -291,15 +310,18 @@ privilege boundary is `root_agent`, the agent facing untrusted input. A prompt i
 into `root_agent` reaches GitHub through a credential it cannot read. The rule fires only
 for delegating agents that are not themselves wired to the credential.
 
-**2. Credential wired but never used: low. REPRODUCED.** From `results/trace.txt`:
+**2. Credential wired but never used: low. REPRODUCED.** From `results/trace.logs-only.txt`,
+which is the lab seen through its logs alone, without the proxy:
 
 ```
 unused_nhi  low  env:NOTION_TOKEN     codex  wired to codex but never observed in use
 unused_nhi  low  env:SLACK_BOT_TOKEN  codex  wired to codex but never observed in use
 ```
 
-It is the cheapest true positive in credential hygiene and is safe to remediate. Absence
-of use is only proven for the observed window.
+It is the cheapest true positive in credential hygiene and is safe to remediate. The lab
+also reproduced its main weakness. Adding the 15 November proxy captures shows both
+credentials in use: Notion once, Slack eight times. The rule then rightly clears them in
+`results/trace.txt`. Absence of use is only absence in the observed window.
 
 **3. Credential in shell history: high. REPRODUCED.** Exporting a GitHub token on the
 command line during lab setup wrote it to `~/.local/share/fish/fish_history`. That file
@@ -307,9 +329,10 @@ is plaintext, outside every agent's config, and no config scanner looks there. T
 was revoked and the history cleaned. The env-var indirection every agent recommends moves
 the secret from the config to the shell, and the shell persists it.
 
-**4. Literal secret in a plaintext config: high. REPRODUCED.** Codex's Notion server holds
+**4. Literal secret in a plaintext config: high. REPRODUCED.** Codex's Notion server held
 its token as a literal `env` value in `~/.codex/config.toml`: in `captures/` it appears as
-`NOTION_TOKEN = "<redacted>"`. All five agents in section 1 permit this in the same
+`NOTION_TOKEN = "<redacted>"`. It has since been moved to `env_vars`
+(`results/scan.live.txt`). All five agents in section 1 permit this in the same
 field that could hold an indirection, and none requires the indirection. The secret
 inherits the file's lifetime and distribution: dotfile repos, images, backups.
 
@@ -351,9 +374,13 @@ the mitigation, at the cost of a stable identity across sessions (section 2).
   plus an observed call.
 - **The proxy sees only what is routed through it**, never a stdio server's inherited
   environment.
-- **The reconciled identity in `results/` joins two runs**, not one call seen by two
-  sources (section 3).
-- **The Vertex AI principal is unconfirmed** pending the audit log (section 1).
+- **Reconciled identities in `results/` reach across days**: fingerprints from 15
+  November are bound to rows from the 12 and 14 November logs (section 3).
+- **No Cloud Trace export of the 15 November ADK run is confirmed.** The delegation chain
+  comes from the 14 November trace, so it cannot be joined to the 15 November proxy
+  events on JSON-RPC id.
+- **The Vertex AI principal is not established**: the audit-log query returned no
+  entries (section 1).
 - **`.git` is not scanned**, so a secret deleted from the working tree but still in
   history is missed. History-walking scanners exist for exactly this. Of the 5,272 MB
   clone corpus, 1,122 MB was `.git`.
