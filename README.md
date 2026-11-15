@@ -38,9 +38,14 @@ nhi-probe scan -codex-config captures/codex_config.toml \
 nhi-probe scan -root ~/src,/usr/share -workers 16
 ```
 
-Config parsing stops at the *name* of the environment variable holding a credential. It
-never reads the environment and never resolves a value, so running it cannot leak a
-secret that was correctly stored.
+Where a config takes the indirection — `bearer_token_env_var`, or an `env_vars`
+passthrough list — parsing stops at the *name* of the variable. `scan` never reads the
+process environment, so running it cannot leak a secret that was correctly stored.
+
+Where a config holds the value instead, as a stdio server's inline `env` table does,
+`scan` reports `value_fingerprinted` and emits a fingerprint plus a first-4/last-4 mask —
+because at that point the secret is already sitting in a plaintext file, and saying so is
+the finding.
 
 ### proxy — what is actually on the wire
 
@@ -101,19 +106,23 @@ nhi-probe trace -codex-session captures/codex_session.jsonl \
 ```
 
 The trace output is the whole thesis in five rows: all three use kinds, an inferred
-delegation, a reconciled identity, and one risk.
+delegation, a reconciled identity, and three risks.
 
 ```
-NHI                                     AGENT        USE        CALLS  INFERRED  PATH
-env:GITHUB_PERSONAL_ACCESS_TOKEN        codex        implicit   1      false     codex > mcp:github/get_me
-env:GITHUB_PERSONAL_ACCESS_TOKEN        codex        implicit   1      false     codex > mcp:github/issue_write
-fp:291c139d9921                         coder_agent  direct     1      false     coder_agent > mcp:github/issue_write
-fp:291c139d9921 (env:GITHUB_PAT_CODER)  coder_agent  implicit   1      true      root_agent > coder_agent > mcp:github/issue_write
-fp:291c139d9921 (env:GITHUB_PAT_CODER)  root_agent   delegated  1      true      root_agent > coder_agent > mcp:github/issue_write
+NHI                                     AGENT        USE        CALLS  INFERRED  FIRST SEEN  PATH
+env:GITHUB_PERSONAL_ACCESS_TOKEN        codex        implicit   1      false     15:05:27    codex > mcp:github/get_me
+env:GITHUB_PERSONAL_ACCESS_TOKEN        codex        implicit   1      false     15:05:34    codex > mcp:github/issue_write
+fp:291c139d9921                         coder_agent  direct     1      false     18:50:09    coder_agent > mcp:github/issue_write
+fp:291c139d9921 (env:GITHUB_PAT_CODER)  coder_agent  implicit   1      true      15:23:57    root_agent > coder_agent > mcp:github/issue_write
+fp:291c139d9921 (env:GITHUB_PAT_CODER)  root_agent   delegated  1      true      15:23:57    root_agent > coder_agent > mcp:github/issue_write
 
-RISK               SEVERITY  NHI              AGENTS      DETAIL
-token_passthrough  high      fp:291c139d9921  root_agent  credential reached through 1 delegating agent(s) that are not wired to it
+RISK               SEVERITY  NHI                  AGENTS      DETAIL
+token_passthrough  high      fp:291c139d9921      root_agent  credential reached through 1 delegating agent(s) that are not wired to it
+unused_nhi         low       env:NOTION_TOKEN     codex       wired to codex but never observed in use
+unused_nhi         low       env:SLACK_BOT_TOKEN  codex       wired to codex but never observed in use
 ```
+
+`LAST SEEN` is in the table too, elided above for width; `-json` carries every field.
 
 ## Two decisions worth explaining
 
@@ -196,6 +205,46 @@ Map that platform's records onto `event.Event` — timestamp, session, span, par
 agent, kind, target, and the credential fingerprint if the source can see one — and pass
 it to `trace.New`. Everything downstream (sharding, aggregation, reconciliation, risks)
 is source-agnostic.
+
+## AI tools
+
+Claude Code (Claude Opus) was used throughout, as the assignment permits. What it was
+used for, specifically:
+
+**Implementation.** Most of the Go in this repository was written in a pair-programming
+loop — I set the behaviour and constraints, reviewed every diff, and ran the tests. That
+covers the three commands, the source adapters, the trace pipeline and the test suites.
+
+**Performance work.** Four bottlenecks, each found from a profile or a measurement rather
+than guessed, and each verified by re-running with proven-unchanged output:
+
+- the detectors compiled their regexes per line, and the Google service-account detector
+  unmarshalled JSON per line — hoisting the patterns and adding a two-`strings.Contains`
+  prescreen took the same corpus from 5m08s to 7.98s
+- the patterns matched inside longer words, a 50% false-positive rate on real data. The
+  obvious fix, a leading `\b`, corrected precision but cost **4× throughput** by defeating
+  Go's literal-prefix scan; moving the boundary check into Go with `FindAllStringIndex`
+  kept both
+- each session retained every event it had seen, so 10M events needed 2,115 MiB against a
+  512 MB bar. Aggregating into `map[callKey]*callCount` on arrival brought it to 49 MiB
+  and made it faster
+- the proxy fell back to `http.DefaultClient`, whose `MaxIdleConnsPerHost` is 2, and wrote
+  one syscall per event — a tuned transport plus a 1 MiB buffered sink was 2.1×
+
+**Documents.** DOSSIER.md, SCALING.md, this README and `docs/DEMO_RUNBOOK.md` were drafted
+with Claude Code from my lab notes and from measurements I ran myself.
+
+**Not delegated.** The lab — the Vertex AI project, the ADK agents, the Codex install, and
+every credential — is mine. Every number in SCALING.md came from runs on this machine, not
+from an estimate. The design calls are mine and I can defend them: sharding on session so
+no lock is needed, aggregating rather than retaining, labelling inferred delegation
+instead of asserting it, and stopping `scan` at the environment variable's name.
+
+**One thing worth disclosing.** The buffered event sink above introduced a regression —
+events only reached disk at shutdown, so `tail -f` on the capture showed nothing. No test
+caught it; I found it rehearsing the demo, and fixed it with a 250ms ticker flush. The
+test suite still does not cover "a human watching a file in real time", which is the kind
+of gap a green build hides.
 
 ## Safety
 
