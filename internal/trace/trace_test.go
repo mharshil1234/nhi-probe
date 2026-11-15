@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand"
 	"reflect"
 	"strings"
 	"testing"
@@ -470,4 +471,81 @@ func TestEveryCredentialOnACallBecomesADirectEdge(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("edge NHIs = %v, want %v", got, want)
 	}
+}
+
+func labEvents(t *testing.T) []event.Event {
+	t.Helper()
+	var out []event.Event
+	for _, src := range labSources() {
+		if err := src.Events(context.Background(), func(e event.Event) error {
+			out = append(out, e)
+			return nil
+		}); err != nil {
+			t.Fatalf("read %s: %v", src.Name(), err)
+		}
+	}
+	return out
+}
+
+func TestOutputIdenticalForAnyArrivalOrder(t *testing.T) {
+	events := labEvents(t)
+	reference, err := New(Config{Workers: 1}, labWiring(t), staticSource{name: "lab", events: events}).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if len(reference.Edges) == 0 {
+		t.Fatal("reference graph has no edges")
+	}
+
+	orders := map[string][]event.Event{"reversed": reversed(events)}
+	random := rand.New(rand.NewSource(1))
+	for i := 0; i < 50; i++ {
+		shuffled := append([]event.Event(nil), events...)
+		random.Shuffle(len(shuffled), func(a, b int) { shuffled[a], shuffled[b] = shuffled[b], shuffled[a] })
+		orders[fmt.Sprintf("shuffle-%02d", i)] = shuffled
+	}
+
+	for name, order := range orders {
+		for _, workers := range []int{1, 4} {
+			got, err := New(Config{Workers: workers, Buffer: 1}, labWiring(t), staticSource{name: "lab", events: order}).Run(context.Background())
+			if err != nil {
+				t.Fatalf("%s at %d workers: Run() error = %v", name, workers, err)
+			}
+			if !reflect.DeepEqual(reference.Edges, got.Edges) || !reflect.DeepEqual(reference.Risks, got.Risks) {
+				t.Fatalf("%s at %d workers: graph differs from in-order run\nwant %+v\n got %+v", name, workers, reference.Edges, got.Edges)
+			}
+		}
+	}
+}
+
+func TestDelegationArrivingAfterTheCallStillBuildsTheChain(t *testing.T) {
+	events := labEvents(t)
+	var calls, rest []event.Event
+	for _, e := range events {
+		if e.Kind == adapter.KindToolCall {
+			calls = append(calls, e)
+			continue
+		}
+		rest = append(rest, e)
+	}
+	late := append(calls, rest...)
+
+	graph, err := New(Config{Workers: 2}, labWiring(t), staticSource{name: "lab", events: late}).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	for _, e := range graph.Edges {
+		if e.Agent == "root_agent" && e.Use == UseDelegated && e.Path == "root_agent > coder_agent > mcp:github/issue_write" {
+			return
+		}
+	}
+	t.Fatalf("no delegated root_agent chain when delegation arrived after the call: %+v", graph.Edges)
+}
+
+func reversed(in []event.Event) []event.Event {
+	out := make([]event.Event, len(in))
+	for i, e := range in {
+		out[len(in)-1-i] = e
+	}
+	return out
 }
