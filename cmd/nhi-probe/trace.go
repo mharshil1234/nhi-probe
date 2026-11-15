@@ -107,16 +107,19 @@ func runTrace(ctx context.Context, args []string) error {
 	return nil
 }
 
+const seenLayout = "2006-01-02 15:04:05"
+
 func printGraph(graph trace.Graph) error {
 	writer := tabwriter.NewWriter(os.Stdout, 0, 8, 2, ' ', 0)
-	fmt.Fprintln(writer, "NHI\tAGENT\tUSE\tCALLS\tINFERRED\tFIRST SEEN\tPATH")
+	fmt.Fprintln(writer, "NHI\tAGENT\tUSE\tCALLS\tINFERRED\tFIRST SEEN (UTC)\tLAST SEEN (UTC)\tPATH")
 	for _, e := range graph.Edges {
 		nhi := e.NHI
 		if e.Alias != "" {
 			nhi += " (" + e.Alias + ")"
 		}
-		fmt.Fprintf(writer, "%s\t%s\t%s\t%d\t%t\t%s\t%s\n",
-			nhi, e.Agent, e.Use, e.Calls, e.Inferred, e.FirstSeen.Format("15:04:05"), e.Path)
+		fmt.Fprintf(writer, "%s\t%s\t%s\t%d\t%t\t%s\t%s\t%s\n",
+			nhi, e.Agent, e.Use, e.Calls, e.Inferred,
+			e.FirstSeen.UTC().Format(seenLayout), e.LastSeen.UTC().Format(seenLayout), e.Path)
 	}
 	if err := writer.Flush(); err != nil {
 		return fmt.Errorf("write edge table: %w", err)
