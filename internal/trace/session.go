@@ -141,18 +141,19 @@ func identify(agent, target, nhi string, wiring *scan.Result) (string, Use) {
 	}
 	if server := serverFromPath(target); server != unknownValue {
 		for _, w := range wiring.WiringsFor(agent, server) {
-			if w.EnvVar == "" {
-				continue
+			if id := wiringNHI(w); id != "" {
+				return id, UseImplicit
 			}
-			return "env:" + w.EnvVar, UseImplicit
 		}
 		return "", UseImplicit
 	}
 	for _, w := range wiring.Wirings {
-		if w.Agent != agent || w.EnvVar == "" {
+		if w.Agent != agent {
 			continue
 		}
-		return "env:" + w.EnvVar, UseImplicit
+		if id := wiringNHI(w); id != "" {
+			return id, UseImplicit
+		}
 	}
 	return "", UseImplicit
 }
