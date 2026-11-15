@@ -3,6 +3,7 @@ env:GITHUB_PAT_CODER              coder_agent  implicit   1      true      2026-
 env:GITHUB_PAT_CODER              root_agent   delegated  1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
 env:GITHUB_PERSONAL_ACCESS_TOKEN  codex        implicit   1      false     2026-11-12 15:05:27  2026-11-12 15:05:27  codex > mcp:github/get_me
 env:GITHUB_PERSONAL_ACCESS_TOKEN  codex        implicit   1      false     2026-11-12 15:05:34  2026-11-12 15:05:34  codex > mcp:github/issue_write
+env:GITHUB_PERSONAL_ACCESS_TOKEN  codex        implicit   1      false     2026-11-12 15:05:30  2026-11-12 15:05:30  codex > mcp:github/search_issues
 
 RISK               SEVERITY  NHI                   AGENTS      DETAIL
 token_passthrough  high      env:GITHUB_PAT_CODER  root_agent  credential reached through 1 delegating agent(s) that are not wired to it

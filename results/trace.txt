@@ -7,6 +7,7 @@ fp:979b495122b7                                     codex        direct     1   
 fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex        implicit   1      true      2026-11-12 15:05:27  2026-11-12 15:05:27  codex > mcp:github/get_me
 fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex        implicit   1      true      2026-11-12 15:05:34  2026-11-12 15:05:34  codex > mcp:github/issue_write
 fp:979b495122b7                                     codex        direct     1      false     2026-11-15 07:57:30  2026-11-15 07:57:30  codex > mcp:github/list_issues
+fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex        implicit   1      true      2026-11-12 15:05:30  2026-11-12 15:05:30  codex > mcp:github/search_issues
 fp:a67b34875d4a                                     coder_agent  direct     2      false     2026-11-15 07:10:20  2026-11-15 07:21:27  coder_agent > mcp:github/list_issues
 fp:a67b34875d4a (env:GITHUB_PAT_CODER)              coder_agent  implicit   1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
 fp:a67b34875d4a (env:GITHUB_PAT_CODER)              root_agent   delegated  1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write

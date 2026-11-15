@@ -85,6 +85,18 @@
       "inferred": false
     },
     {
+      "nhi": "fp:979b495122b7",
+      "agent": "codex",
+      "path": "codex \u003e mcp:github/search_issues",
+      "use": "implicit",
+      "calls": 1,
+      "first_seen": "2026-11-12T15:05:30.225Z",
+      "last_seen": "2026-11-12T15:05:30.225Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:GITHUB_PERSONAL_ACCESS_TOKEN"
+    },
+    {
       "nhi": "fp:a67b34875d4a",
       "agent": "coder_agent",
       "path": "coder_agent \u003e mcp:github/list_issues",
@@ -157,6 +169,6 @@
     }
   ],
   "sessions": 7,
-  "events": 19,
+  "events": 20,
   "partial": false
 }
