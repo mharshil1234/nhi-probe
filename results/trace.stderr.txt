@@ -1,4 +1,6 @@
-reconciled env:GITHUB_PAT_CODER to fp:291c139d9921 (observed on coder_agent against github)
+reconciled env:GITHUB_PAT_CODER to fp:a67b34875d4a (observed on coder_agent against github)
+reconciled env:GITHUB_PERSONAL_ACCESS_TOKEN to fp:979b495122b7 (observed on codex against github)
+reconciled env:NOTION_TOKEN to fp:383105a92102 (observed on codex against notion)
+reconciled env:SLACK_BOT_TOKEN to fp:7c32ae926d88 (observed on codex against slack)
 
-5 edge(s), 3 risk(s) from 3 session(s) and 7 event(s)
-trace at 4 worker(s): 2ms, 3280 events/s, heap alloc 2 MiB, go sys 18 MiB, peak RSS 19 MiB
+11 edge(s), 1 risk(s) from 7 session(s) and 19 event(s)
