@@ -78,7 +78,7 @@ restarted before every run. Raw output is in `results/scaling/proxy-loadtest.txt
 | 1    |  2,000 | +0.395 / +0.536ms | −0.274 / +0.048ms |  881–904 req/s | 21–22 MiB |  2,020 / 2,020 |
 | 8    |  5,000 | −0.338 / −0.065ms | −3.045 / −0.795ms | 2,383–2,587 req/s | 25–26 MiB |  5,020 / 5,020 |
 | 64   | 10,000 | −1.863 / −1.433ms | +2.670 / +3.020ms | 2,615–2,642 req/s | 30–33 MiB | 10,020 / 10,020 |
-| 1000 | 20,000 | see below | see below | 604–2,037 req/s | 115–119 MiB | 20,020 / 20,020 |
+| 1000 | 20,000 | +55.6 / +14.6 / −19.9ms (runs 1/2/3) | −22,141.8 / +1,003.8 / +2,923.3ms (runs 1/2/3) | 604–2,037 req/s | 115–119 MiB | 20,020 / 20,020 |
 
 Each cell gives the range over two runs, or three at 1,000 concurrency. Every call was
 recorded exactly once at every level, and the proxy returned zero errors at 1, 8 and 64
@@ -106,9 +106,13 @@ reference server itself fails:
 - direct p99 reaches 7.7–30s
 
 The proxied range, 604–2,037 req/s, overlaps the direct range. The proxied passes timed
-out 0, 383 and 8 requests in runs where the direct passes timed out 385, 232 and 39. Added latency
-measured against a baseline that noisy is not meaningful, so it is not quoted. What
-the 1,000-concurrency runs do establish:
+out 0, 383 and 8 requests in runs where the direct passes timed out 385, 232 and 39.
+
+The 1,000-concurrency row reports the measured added latency for each of the three runs,
+as required, but those figures describe the upstream, not the proxy. Added p50 ranges
+from −19.9 to +55.6 ms. Added p99 is dominated by the server's 30 s timeouts: it is
+negative in one run, because the *direct* pass hit more timeouts than the proxied one.
+What the 1,000-concurrency runs do establish:
 
 - capture stays exact
 - the proxy's peak RSS is 115–119 MiB
