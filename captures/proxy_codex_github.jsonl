@@ -1,0 +1,2 @@
+{"ts":"2026-11-15T07:57:30.380155492Z","source":"proxy","session":"mcp-session-3","span":"2","parent_span":"","agent":"codex","kind":"tool_call","target":"mcp:github/get_me","nhi":"979b495122b7","nhis":["979b495122b7"]}
+{"ts":"2026-11-15T07:57:30.939195569Z","source":"proxy","session":"mcp-session-3","span":"3","parent_span":"","agent":"codex","kind":"tool_call","target":"mcp:github/list_issues","nhi":"979b495122b7","nhis":["979b495122b7"]}
