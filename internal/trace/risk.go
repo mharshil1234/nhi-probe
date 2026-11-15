@@ -38,12 +38,12 @@ type Risk struct {
 	Detail   string   `json:"detail"`
 }
 
-func risks(edges []Edge, wiring *scan.Result) []Risk {
+func risks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
 	var out []Risk
 	out = append(out, passthroughRisks(edges)...)
 	out = append(out, sharedRisks(edges)...)
 	out = append(out, unusedRisks(edges, wiring)...)
-	out = append(out, unwiredRisks(edges, wiring)...)
+	out = append(out, unwiredRisks(edges, wiring, bound)...)
 
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Kind != out[j].Kind {
@@ -125,7 +125,7 @@ func unusedRisks(edges []Edge, wiring *scan.Result) []Risk {
 	return out
 }
 
-func unwiredRisks(edges []Edge, wiring *scan.Result) []Risk {
+func unwiredRisks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
 	wired := make(map[string]map[string]bool)
 	fingerprinted := false
 	for _, w := range wiring.Wirings {
@@ -141,6 +141,20 @@ func unwiredRisks(edges []Edge, wiring *scan.Result) []Risk {
 		}
 		wired[nhi][w.Agent] = true
 	}
+	for _, b := range bound {
+		agents := wired[b.env]
+		if len(agents) == 0 {
+			continue
+		}
+		nhi := fingerprintPrefix + b.fingerprint
+		if wired[nhi] == nil {
+			wired[nhi] = make(map[string]bool, len(agents))
+		}
+		for agent := range agents {
+			wired[nhi][agent] = true
+		}
+	}
+
 	var out []Risk
 	seen := make(map[string]bool)
 	for _, e := range edges {

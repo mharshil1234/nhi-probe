@@ -156,7 +156,7 @@ func (t *Tracer) Run(ctx context.Context) (Graph, error) {
 	edges, bound := reconcile(final.sorted(), t.wiring)
 	graph := Graph{
 		Edges:      edges,
-		Risks:      risks(edges, t.wiring),
+		Risks:      risks(edges, t.wiring, bound),
 		Reconciled: reconciledReport(bound),
 		Sessions:   sessions,
 		Events:     events,

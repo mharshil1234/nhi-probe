@@ -11,7 +11,7 @@ func TestUnwiredRiskSkipsUnmatchableFingerprints(t *testing.T) {
 	wiring.Add(scan.Wiring{Agent: "coder_agent", Server: "github", EnvVar: "GITHUB_PAT_CODER"})
 
 	edges := []Edge{{NHI: "fp:291c139d9921", Agent: "coder_agent", Use: UseDirect, Calls: 1}}
-	if got := unwiredRisks(edges, wiring); len(got) != 0 {
+	if got := unwiredRisks(edges, wiring, nil); len(got) != 0 {
 		t.Errorf("unwiredRisks() = %+v, want none: scan cannot fingerprint an env reference, so an fp identity can never match", got)
 	}
 }
@@ -21,7 +21,7 @@ func TestUnwiredRiskFiresWhenScanHasFingerprints(t *testing.T) {
 	wiring.Add(scan.Wiring{Agent: "other_agent", Fingerprint: "aaaaaaaaaaaa"})
 
 	edges := []Edge{{NHI: "fp:291c139d9921", Agent: "coder_agent", Use: UseDirect, Calls: 1}}
-	got := unwiredRisks(edges, wiring)
+	got := unwiredRisks(edges, wiring, nil)
 	if len(got) != 1 || got[0].Kind != RiskUnwiredNHI {
 		t.Fatalf("unwiredRisks() = %+v, want one unwired_nhi risk", got)
 	}
@@ -61,5 +61,25 @@ func TestUnusedRiskCountsReconciledAlias(t *testing.T) {
 	}}
 	if got := unusedRisks(edges, wiring); len(got) != 0 {
 		t.Errorf("unusedRisks() = %+v, want none: the reference was used, then reconciled to a fingerprint", got)
+	}
+}
+
+func TestUnwiredRisksHonoursReconciledBinding(t *testing.T) {
+	wiring := &scan.Result{Wirings: []scan.Wiring{
+		{Agent: "coder_agent", Server: "github", EnvVar: "GITHUB_PAT_CODER"},
+		{Agent: "codex", Server: "notion", EnvVar: "NOTION_TOKEN", Fingerprint: "383105a92102"},
+	}}
+	edges := []Edge{
+		{NHI: "fp:291c139d9921", Agent: "coder_agent", Path: "coder_agent > mcp:github/issue_write", Use: UseDirect},
+	}
+	bound := []binding{
+		{env: "env:GITHUB_PAT_CODER", fingerprint: "291c139d9921", agent: "coder_agent", server: "github"},
+	}
+
+	if got := unwiredRisks(edges, wiring, bound); len(got) != 0 {
+		t.Errorf("unwiredRisks() = %+v, want none: the binding proves coder_agent is wired to this fingerprint", got)
+	}
+	if got := unwiredRisks(edges, wiring, nil); len(got) != 1 {
+		t.Errorf("unwiredRisks() without the binding = %+v, want one risk", got)
 	}
 }
