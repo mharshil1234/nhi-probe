@@ -9,12 +9,24 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
 )
 
-const payload = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"issue_write","arguments":{"method":"create","owner":"octocat-lab","repo":"nhi-lab-demo"}}}`
+const (
+	protocolVersion = "2025-06-18"
+	sessionHeader   = "Mcp-Session-Id"
+	initializeBody  = `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"` + protocolVersion + `","capabilities":{},"clientInfo":{"name":"nhi-probe-loadtest","version":"1"}}}`
+	initializedBody = `{"jsonrpc":"2.0","method":"notifications/initialized"}`
+)
+
+type target struct {
+	url     string
+	token   string
+	payload []byte
+}
 
 func main() {
 	direct := flag.String("direct", "", "upstream MCP URL, measured without the proxy")
@@ -22,19 +34,22 @@ func main() {
 	concurrency := flag.Int("concurrency", 1000, "concurrent in-flight requests")
 	requests := flag.Int("requests", 20000, "total requests per target")
 	token := flag.String("token", "gh"+"p_loadtest00000000000000000000000000", "bearer token to send")
+	tool := flag.String("tool", "echo", "tool to call")
+	args := flag.String("args", `{"message":"nhi-probe load test"}`, "tool arguments as a JSON object")
 	flag.Parse()
+	payload := []byte(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":` + strconv.Quote(*tool) + `,"arguments":` + *args + `}}`)
 
 	if *direct == "" || *through == "" {
 		fmt.Fprintln(os.Stderr, "loadtest: -direct and -through are required")
 		os.Exit(2)
 	}
 
-	baseline, err := measure(*direct, *concurrency, *requests, *token)
+	baseline, err := measure(target{url: *direct, token: *token, payload: payload}, *concurrency, *requests)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "loadtest: direct: %v\n", err)
 		os.Exit(1)
 	}
-	proxied, err := measure(*through, *concurrency, *requests, *token)
+	proxied, err := measure(target{url: *through, token: *token, payload: payload}, *concurrency, *requests)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "loadtest: proxied: %v\n", err)
 		os.Exit(1)
@@ -65,7 +80,7 @@ func report(label string, r result) {
 		label, r.count, r.errors, ms(r.p50), ms(r.p90), ms(r.p99), ms(r.mean), r.rate)
 }
 
-func measure(url string, concurrency, requests int, token string) (result, error) {
+func measure(t target, concurrency, requests int) (result, error) {
 	client := &http.Client{
 		Timeout: 30 * time.Second,
 		Transport: &http.Transport{
@@ -76,8 +91,18 @@ func measure(url string, concurrency, requests int, token string) (result, error
 		},
 	}
 
-	if err := warmup(client, url, token); err != nil {
-		return result{}, err
+	sessions := make([]string, concurrency)
+	for i := range sessions {
+		session, err := handshake(client, t)
+		if err != nil {
+			return result{}, fmt.Errorf("open session %d on %s: %w", i, t.url, err)
+		}
+		sessions[i] = session
+	}
+	for i := 0; i < 20; i++ {
+		if err := call(client, t, sessions[i%len(sessions)]); err != nil {
+			return result{}, fmt.Errorf("warmup %s: %w", t.url, err)
+		}
 	}
 
 	latencies := make([]time.Duration, requests)
@@ -90,7 +115,7 @@ func measure(url string, concurrency, requests int, token string) (result, error
 	started := time.Now()
 	for i := 0; i < concurrency; i++ {
 		wg.Add(1)
-		go func() {
+		go func(session string) {
 			defer wg.Done()
 			for {
 				index := atomic.AddInt64(&issued, 1) - 1
@@ -98,12 +123,12 @@ func measure(url string, concurrency, requests int, token string) (result, error
 					return
 				}
 				begin := time.Now()
-				if err := call(client, url, token); err != nil {
+				if err := call(client, t, session); err != nil {
 					atomic.AddInt64(&errs, 1)
 				}
 				latencies[index] = time.Since(begin)
 			}
-		}()
+		}(sessions[i])
 	}
 	wg.Wait()
 	elapsed := time.Since(started)
@@ -133,33 +158,56 @@ func percentile(sorted []time.Duration, q float64) time.Duration {
 	return sorted[index]
 }
 
-func warmup(client *http.Client, url, token string) error {
-	for i := 0; i < 20; i++ {
-		if err := call(client, url, token); err != nil {
-			return fmt.Errorf("warmup %s: %w", url, err)
-		}
+func handshake(client *http.Client, t target) (string, error) {
+	response, body, err := post(client, t, "", []byte(initializeBody))
+	if err != nil {
+		return "", err
+	}
+	if !bytes.Contains(body, []byte(`"result"`)) {
+		return "", fmt.Errorf("initialize returned no result: %.200s", body)
+	}
+	session := response.Header.Get(sessionHeader)
+	if _, _, err := post(client, t, session, []byte(initializedBody)); err != nil {
+		return "", fmt.Errorf("notifications/initialized: %w", err)
+	}
+	return session, nil
+}
+
+func call(client *http.Client, t target, session string) error {
+	_, body, err := post(client, t, session, t.payload)
+	if err != nil {
+		return err
+	}
+	if !bytes.Contains(body, []byte(`"result"`)) {
+		return fmt.Errorf("tools/call returned no result: %.200s", body)
 	}
 	return nil
 }
 
-func call(client *http.Client, url, token string) error {
-	request, err := http.NewRequestWithContext(context.Background(), http.MethodPost, url, bytes.NewReader([]byte(payload)))
+func post(client *http.Client, t target, session string, payload []byte) (*http.Response, []byte, error) {
+	request, err := http.NewRequestWithContext(context.Background(), http.MethodPost, t.url, bytes.NewReader(payload))
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Accept", "application/json, text/event-stream")
+	request.Header.Set("MCP-Protocol-Version", protocolVersion)
+	request.Header.Set("Authorization", "Bearer "+t.token)
+	if session != "" {
+		request.Header.Set(sessionHeader, session)
+	}
 
 	response, err := client.Do(request)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	defer response.Body.Close()
-	if _, err := io.Copy(io.Discard, response.Body); err != nil {
-		return err
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return nil, nil, err
 	}
-	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("status %d", response.StatusCode)
+	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusAccepted {
+		return nil, nil, fmt.Errorf("status %d: %.200s", response.StatusCode, body)
 	}
-	return nil
+	return response, body, nil
 }
