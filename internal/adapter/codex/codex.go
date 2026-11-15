@@ -26,7 +26,7 @@ const (
 )
 
 var (
-	mcpCall          = regexp.MustCompile(`tools\.mcp__([a-z0-9-]+)__([a-z_]+)\(`)
+	mcpCall          = regexp.MustCompile(`tools\.mcp__([A-Za-z0-9-]+)__([A-Za-z0-9_]+)\(`)
 	ErrNoSessionMeta = errors.New("no session_meta record")
 )
 
