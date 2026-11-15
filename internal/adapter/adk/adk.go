@@ -71,7 +71,10 @@ func (s *Source) Events(ctx context.Context, emit func(event.Event) error) error
 	if err != nil {
 		return fmt.Errorf("read adk trace %s: %w", s.path, err)
 	}
+	return s.decode(ctx, raw, emit)
+}
 
+func (s *Source) decode(ctx context.Context, raw []byte, emit func(event.Event) error) error {
 	var doc document
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return fmt.Errorf("decode adk trace %s: %w", s.path, err)

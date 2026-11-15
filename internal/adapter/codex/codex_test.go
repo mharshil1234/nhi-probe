@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -136,4 +137,35 @@ func TestSourceName(t *testing.T) {
 	if got := New(fixture).Name(); got != "codex-session" {
 		t.Errorf("Name() = %q, want codex-session", got)
 	}
+}
+
+func FuzzDecodeOnlyEmitsMCPToolCalls(f *testing.F) {
+	real, err := os.ReadFile(fixture)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(string(real))
+	f.Add(`{"type":"session_meta","payload":{"session_id":"s"}}` + "\n" +
+		`{"ordinal":1,"type":"response_item","payload":{"type":"custom_tool_call","call_id":"c","name":"exec","input":"tools.mcp__github__Get_Me({})"}}`)
+	f.Add(`{"type":"response_item","payload":{"type":"custom_tool_call","input":"tools.mcp__x__y("}}`)
+	f.Add("{")
+
+	f.Fuzz(func(t *testing.T, data string) {
+		src := New("fuzz.jsonl")
+		_ = src.decode(context.Background(), strings.NewReader(data), func(e event.Event) error {
+			if e.Kind != adapter.KindToolCall {
+				t.Fatalf("emitted kind %q, want only tool calls", e.Kind)
+			}
+			if !strings.HasPrefix(e.Target, "mcp:") || strings.Count(e.Target, "/") != 1 {
+				t.Fatalf("target %q is not mcp:<server>/<tool>", e.Target)
+			}
+			if e.NHI != "" {
+				t.Fatalf("a session log that never holds the token produced NHI %q", e.NHI)
+			}
+			if e.Session == "" {
+				t.Fatal("emitted an event without a session")
+			}
+			return nil
+		})
+	})
 }

@@ -3,6 +3,7 @@ package event
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -88,4 +89,36 @@ func TestMarshalJSONFields(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Errorf("Marshal() = %s, want %s", got, want)
 	}
+}
+
+func FuzzUnmarshalRoundTrips(f *testing.F) {
+	f.Add([]byte(`{"ts":"2026-11-14T15:23:57.34Z","source":"adk-trace","session":"s-91","span":"p-7","parent_span":"p-3","agent":"coder_agent","kind":"tool_call","target":"mcp:github/issue_write","nhi":"a1b2c3"}`))
+	f.Add([]byte(`{"ts":"2026-11-14T18:50:09Z","nhis":["a","b"]}`))
+	f.Add([]byte(`{}`))
+	f.Add([]byte(`[`))
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		first, err := Unmarshal(data)
+		if err != nil {
+			return
+		}
+		encoded, err := Marshal(first)
+		if err != nil {
+			return
+		}
+		second, err := Unmarshal(encoded)
+		if err != nil {
+			t.Fatalf("re-decoding our own encoding failed: %v\n%s", err, encoded)
+		}
+		if !first.TS.Equal(second.TS) {
+			t.Fatalf("timestamp changed across a round trip: %v -> %v", first.TS, second.TS)
+		}
+		first.TS, second.TS = time.Time{}, time.Time{}
+		if len(first.NHIs) == 0 {
+			first.NHIs = nil
+		}
+		if !reflect.DeepEqual(first, second) {
+			t.Fatalf("event changed across a round trip:\n%+v\n%+v", first, second)
+		}
+	})
 }

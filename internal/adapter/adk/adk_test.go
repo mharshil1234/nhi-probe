@@ -3,6 +3,7 @@ package adk
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -227,4 +228,32 @@ func TestInferDelegationsPicksTheNearestTransfer(t *testing.T) {
 		return
 	}
 	t.Error("no delegation to agent_c")
+}
+
+func FuzzDecodeNeverPanicsAndOnlyEmitsKnownKinds(f *testing.F) {
+	real, err := os.ReadFile(fixture)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(real)
+	f.Add([]byte(`{"traceId":"t","spans":[]}`))
+	f.Add([]byte(`{"traceId":"t","spans":[{"spanId":"1","name":"invoke_agent a","labels":{"gen_ai.agent.name":"a","gen_ai.operation.name":"invoke_agent"}}]}`))
+	f.Add([]byte(`not json`))
+
+	kinds := map[string]bool{adapter.KindAgentStart: true, adapter.KindToolCall: true, adapter.KindDelegation: true}
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		src := New("fuzz.json")
+		_ = src.decode(context.Background(), raw, func(e event.Event) error {
+			if !kinds[e.Kind] {
+				t.Fatalf("emitted unknown kind %q", e.Kind)
+			}
+			if e.NHI != "" {
+				t.Fatalf("a trace that carries no credential produced NHI %q", e.NHI)
+			}
+			if e.Session == "" {
+				t.Fatal("emitted an event without a session")
+			}
+			return nil
+		})
+	})
 }

@@ -480,3 +480,42 @@ func TestSessionFallsBackToMCPSessionHeader(t *testing.T) {
 		})
 	}
 }
+
+func FuzzParseToolCallOnlyAcceptsToolsCall(f *testing.F) {
+	for _, seed := range []string{toolCallLine, initLine, listLine, replyLine, `{"method":"tools/call","params":{"name":""}}`, `[]`} {
+		f.Add([]byte(seed))
+	}
+	f.Fuzz(func(t *testing.T, message []byte) {
+		req, ok := parseToolCall(message)
+		if !ok {
+			return
+		}
+		if req.Method != methodToolsCall || req.Params.Name == "" {
+			t.Fatalf("accepted method %q name %q", req.Method, req.Params.Name)
+		}
+	})
+}
+
+func FuzzStdioForwardsArbitraryBytesUnchanged(f *testing.F) {
+	for _, seed := range []string{toolCallLine, initLine + listLine + toolCallLine, "no newline", "\n\n", `{"jsonrpc":`} {
+		f.Add([]byte(seed))
+	}
+	f.Fuzz(func(t *testing.T, payload []byte) {
+		var upstreamIn, clientOut bytes.Buffer
+		err := NewStdio(Options{Client: "codex", Server: "github", Now: fixedClock()}).Run(context.Background(), Streams{
+			ClientIn:    bytes.NewReader(payload),
+			ClientOut:   &clientOut,
+			UpstreamIn:  &upstreamIn,
+			UpstreamOut: bytes.NewReader(payload),
+		})
+		if err != nil {
+			return
+		}
+		if !bytes.Equal(upstreamIn.Bytes(), payload) {
+			t.Fatalf("client to upstream bytes changed:\n got %q\nwant %q", upstreamIn.Bytes(), payload)
+		}
+		if !bytes.Equal(clientOut.Bytes(), payload) {
+			t.Fatalf("upstream to client bytes changed:\n got %q\nwant %q", clientOut.Bytes(), payload)
+		}
+	})
+}
