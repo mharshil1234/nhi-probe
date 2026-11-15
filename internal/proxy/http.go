@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sync"
 )
 
 var hopByHop = map[string]bool{
@@ -18,6 +19,13 @@ var hopByHop = map[string]bool{
 	"Te":                 true,
 	"Trailer":            true,
 }
+
+const copyBufferBytes = 32 << 10
+
+var copyBuffers = sync.Pool{New: func() any {
+	buffer := make([]byte, copyBufferBytes)
+	return &buffer
+}}
 
 type HTTP struct {
 	opts     Options
@@ -79,7 +87,9 @@ func (h *HTTP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		flusher.Flush()
 	}
 
-	buffer := make([]byte, 32<<10)
+	pooled := copyBuffers.Get().(*[]byte)
+	defer copyBuffers.Put(pooled)
+	buffer := *pooled
 	for {
 		n, readErr := response.Body.Read(buffer)
 		if n > 0 {
