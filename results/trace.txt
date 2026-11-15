@@ -5,5 +5,7 @@ fp:291c139d9921                         coder_agent  direct     1      false    
 fp:291c139d9921 (env:GITHUB_PAT_CODER)  coder_agent  implicit   1      true      15:23:57    root_agent > coder_agent > mcp:github/issue_write
 fp:291c139d9921 (env:GITHUB_PAT_CODER)  root_agent   delegated  1      true      15:23:57    root_agent > coder_agent > mcp:github/issue_write
 
-RISK               SEVERITY  NHI              AGENTS      DETAIL
-token_passthrough  high      fp:291c139d9921  root_agent  credential reached through 1 delegating agent(s) that are not wired to it
+RISK               SEVERITY  NHI                  AGENTS      DETAIL
+token_passthrough  high      fp:291c139d9921      root_agent  credential reached through 1 delegating agent(s) that are not wired to it
+unused_nhi         low       env:NOTION_TOKEN     codex       wired to codex but never observed in use
+unused_nhi         low       env:SLACK_BOT_TOKEN  codex       wired to codex but never observed in use

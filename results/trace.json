@@ -64,6 +64,24 @@
         "root_agent"
       ],
       "detail": "credential reached through 1 delegating agent(s) that are not wired to it"
+    },
+    {
+      "kind": "unused_nhi",
+      "severity": "low",
+      "nhi": "env:NOTION_TOKEN",
+      "agents": [
+        "codex"
+      ],
+      "detail": "wired to codex but never observed in use"
+    },
+    {
+      "kind": "unused_nhi",
+      "severity": "low",
+      "nhi": "env:SLACK_BOT_TOKEN",
+      "agents": [
+        "codex"
+      ],
+      "detail": "wired to codex but never observed in use"
     }
   ],
   "reconciled": [

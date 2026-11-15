@@ -31,6 +31,32 @@
       "Provider": "",
       "Tools": null,
       "ConfigPath": "captures/codex_config.toml"
+    },
+    {
+      "Agent": "codex",
+      "Server": "notion",
+      "Transport": "stdio",
+      "URL": "",
+      "EnvVar": "NOTION_TOKEN",
+      "Resolution": "env_name_resolved",
+      "Fingerprint": "",
+      "Masked": "",
+      "Provider": "",
+      "Tools": null,
+      "ConfigPath": "captures/codex_config.toml"
+    },
+    {
+      "Agent": "codex",
+      "Server": "slack",
+      "Transport": "stdio",
+      "URL": "",
+      "EnvVar": "SLACK_BOT_TOKEN",
+      "Resolution": "env_name_resolved",
+      "Fingerprint": "",
+      "Masked": "",
+      "Provider": "",
+      "Tools": null,
+      "ConfigPath": "captures/codex_config.toml"
     }
   ],
   "secrets": null

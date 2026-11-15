@@ -1,2 +1,2 @@
 
-2 wiring(s), 0 plaintext secret(s), 0 distinct fingerprint(s)
+4 wiring(s), 0 plaintext secret(s), 0 distinct fingerprint(s)
