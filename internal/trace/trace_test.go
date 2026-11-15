@@ -300,3 +300,74 @@ func TestIdentifyPrefersTheObservedFingerprint(t *testing.T) {
 		t.Errorf("use = %q, want direct", use)
 	}
 }
+
+const adkDeepFixture = "../adapter/testdata/adk_trace_deep.json"
+
+func runDeepGraph(t *testing.T, workers int) Graph {
+	t.Helper()
+	graph, err := New(Config{Workers: workers}, labWiring(t), adkadapter.New(adkDeepFixture)).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	return graph
+}
+
+func TestFullChainSurvivesMultipleDelegationHops(t *testing.T) {
+	const want = "supervisor > planner > coder_agent > mcp:github/issue_write"
+
+	edges := runDeepGraph(t, DefaultWorkers).Edges
+	if len(edges) != 3 {
+		t.Fatalf("edges = %d, want 3: the caller plus one per delegating agent", len(edges))
+	}
+
+	uses := make(map[string]Use, len(edges))
+	for _, e := range edges {
+		if e.Path != want {
+			t.Errorf("%s path = %q, want the whole chain %q", e.Agent, e.Path, want)
+		}
+		if !e.Inferred {
+			t.Errorf("%s edge is not marked inferred; every hop here is reconstructed from span timing", e.Agent)
+		}
+		if e.NHI != "env:GITHUB_PAT_CODER" {
+			t.Errorf("%s NHI = %q, want env:GITHUB_PAT_CODER", e.Agent, e.NHI)
+		}
+		uses[e.Agent] = e.Use
+	}
+
+	for agent, want := range map[string]Use{
+		"coder_agent": UseImplicit,
+		"planner":     UseDelegated,
+		"supervisor":  UseDelegated,
+	} {
+		if got, ok := uses[agent]; !ok {
+			t.Errorf("no edge for %s", agent)
+		} else if got != want {
+			t.Errorf("%s use = %q, want %q", agent, got, want)
+		}
+	}
+}
+
+func TestPassthroughRiskCountsEveryIntermediateAgent(t *testing.T) {
+	for _, r := range runDeepGraph(t, DefaultWorkers).Risks {
+		if r.Kind != RiskTokenPassthrough {
+			continue
+		}
+		if r.Severity != SeverityHigh {
+			t.Errorf("passthrough severity = %q, want high", r.Severity)
+		}
+		if !reflect.DeepEqual(r.Agents, []string{"planner", "supervisor"}) {
+			t.Errorf("passthrough agents = %v, want both intermediates [planner supervisor]", r.Agents)
+		}
+		return
+	}
+	t.Error("no token_passthrough risk; two agents relayed a credential they do not hold")
+}
+
+func TestDeepChainIsIndependentOfWorkerCount(t *testing.T) {
+	baseline := runDeepGraph(t, 1)
+	for _, workers := range []int{2, 4, 8, 16} {
+		if got := runDeepGraph(t, workers); !reflect.DeepEqual(got, baseline) {
+			t.Errorf("graph at %d workers differs from 1 worker", workers)
+		}
+	}
+}

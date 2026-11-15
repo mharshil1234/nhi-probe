@@ -10,7 +10,10 @@ import (
 	"github.com/mharshil1234/nhi-probe/internal/event"
 )
 
-const fixture = "../testdata/adk_trace.json"
+const (
+	fixture     = "../testdata/adk_trace.json"
+	deepFixture = "../testdata/adk_trace_deep.json"
+)
 
 func collect(t *testing.T, path string) []event.Event {
 	t.Helper()
@@ -157,5 +160,35 @@ func TestSourceName(t *testing.T) {
 	var _ adapter.Source = New(fixture)
 	if got := New(fixture).Name(); got != SourceName {
 		t.Errorf("Name() = %q, want %q", got, SourceName)
+	}
+}
+
+func TestDelegationsChainAcrossMoreThanOneHop(t *testing.T) {
+	events := byKind(collect(t, deepFixture), adapter.KindDelegation)
+	want := []struct{ from, to string }{
+		{"supervisor", "planner"},
+		{"planner", "coder_agent"},
+	}
+	if len(events) != len(want) {
+		t.Fatalf("delegations = %d, want %d: a two-hop handoff must yield one edge per hop", len(events), len(want))
+	}
+	for i, w := range want {
+		if events[i].Agent != w.from {
+			t.Errorf("delegation %d from = %q, want %q", i, events[i].Agent, w.from)
+		}
+		if got := "agent:" + w.to; events[i].Target != got {
+			t.Errorf("delegation %d target = %q, want %q", i, events[i].Target, got)
+		}
+		if events[i].Source != InferredName {
+			t.Errorf("delegation %d source = %q, want %q: ADK never names the transfer target", i, events[i].Source, InferredName)
+		}
+	}
+}
+
+func TestDelegationPrefersTheNearestTransfer(t *testing.T) {
+	for _, e := range byKind(collect(t, deepFixture), adapter.KindDelegation) {
+		if e.Target == "agent:coder_agent" && e.Agent != "planner" {
+			t.Errorf("coder_agent delegated from %q, want planner: the nearest preceding transfer wins, not the outermost", e.Agent)
+		}
 	}
 }
