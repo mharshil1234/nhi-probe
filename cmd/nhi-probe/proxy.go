@@ -62,6 +62,8 @@ func runProxy(ctx context.Context, args []string) error {
 const (
 	defaultUpstreamConns = 1024
 	flushInterval        = 250 * time.Millisecond
+	drainBudget          = 1500 * time.Millisecond
+	childWaitDelay       = 500 * time.Millisecond
 )
 
 func upstreamClient(conns int) *http.Client {
@@ -133,6 +135,7 @@ func runStdioProxy(ctx context.Context, opts proxy.Options, command string) erro
 
 	child := exec.CommandContext(ctx, "sh", "-c", command)
 	child.Stderr = os.Stderr
+	child.WaitDelay = childWaitDelay
 	upstreamIn, err := child.StdinPipe()
 	if err != nil {
 		return fmt.Errorf("upstream stdin: %w", err)
@@ -191,7 +194,7 @@ func runHTTPProxy(ctx context.Context, opts proxy.Options, upstream, listen stri
 
 	select {
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownBudget)
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), drainBudget)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {
 			return fmt.Errorf("shutdown proxy: %w", err)

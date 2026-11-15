@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"sync"
 )
 
 const maxMessageBytes = 8 << 20
@@ -27,29 +26,26 @@ type Streams struct {
 }
 
 func (s *Stdio) Run(ctx context.Context, streams Streams) error {
-	var wg sync.WaitGroup
 	errs := make(chan error, 2)
-
-	wg.Add(1)
 	go func() {
-		defer wg.Done()
 		errs <- s.pump(ctx, streams.ClientIn, streams.UpstreamIn, true)
 	}()
-
-	wg.Add(1)
 	go func() {
-		defer wg.Done()
 		errs <- s.pump(ctx, streams.UpstreamOut, streams.ClientOut, false)
 	}()
 
-	wg.Wait()
-	close(errs)
-	for err := range errs {
-		if err != nil {
-			return err
+	var first error
+	for pending := 2; pending > 0; pending-- {
+		select {
+		case err := <-errs:
+			if err != nil && first == nil {
+				first = err
+			}
+		case <-ctx.Done():
+			return first
 		}
 	}
-	return nil
+	return first
 }
 
 func (s *Stdio) pump(ctx context.Context, from io.Reader, to io.Writer, inspect bool) error {

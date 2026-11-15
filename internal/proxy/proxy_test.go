@@ -170,6 +170,49 @@ func TestStdioPropagatesEmitError(t *testing.T) {
 	}
 }
 
+func TestStdioReturnsOnCancelWhileClientReadBlocks(t *testing.T) {
+	rec := &recorder{}
+	clientIn, clientWriter := io.Pipe()
+	upstreamOut, upstreamWriter := io.Pipe()
+	t.Cleanup(func() {
+		_ = clientWriter.Close()
+		_ = upstreamWriter.Close()
+	})
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var upstreamIn, clientOut bytes.Buffer
+	done := make(chan error, 1)
+	go func() {
+		done <- NewStdio(baseOptions(rec)).Run(ctx, Streams{
+			ClientIn:    clientIn,
+			ClientOut:   &clientOut,
+			UpstreamIn:  &upstreamIn,
+			UpstreamOut: upstreamOut,
+		})
+	}()
+
+	if _, err := io.WriteString(clientWriter, toolCallLine); err != nil {
+		t.Fatalf("write tool call: %v", err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for len(rec.all()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run() error = %v, want nil on cancel", err)
+		}
+	case <-time.After(500 * time.Millisecond):
+		t.Fatal("Run() did not return after cancel while reads were blocked")
+	}
+	if got := len(rec.all()); got != 1 {
+		t.Errorf("events = %d, want 1 recorded before cancel", got)
+	}
+}
+
 func TestHTTPForwardsBodyAndHeadersUnchanged(t *testing.T) {
 	rec := &recorder{}
 	var gotBody []byte
