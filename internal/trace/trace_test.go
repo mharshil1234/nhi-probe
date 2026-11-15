@@ -3,6 +3,7 @@ package trace
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -189,6 +190,48 @@ func TestCancelledRunReturnsValidPartialOutput(t *testing.T) {
 	}
 	if graph.Edges == nil && graph.Risks == nil && graph.Sessions != 0 {
 		t.Error("partial graph is not internally consistent")
+	}
+}
+
+type slowStopSource struct {
+	started chan struct{}
+	stopped chan struct{}
+}
+
+func (s slowStopSource) Name() string { return "slow-stop" }
+
+func (s slowStopSource) Events(ctx context.Context, emit func(event.Event) error) error {
+	defer close(s.stopped)
+	close(s.started)
+	for i := 0; ; i++ {
+		e := event.Event{Session: fmt.Sprintf("s-%d", i%64), Agent: "codex", Kind: adapter.KindToolCall, Target: "mcp:github/get_me"}
+		if err := emit(e); err != nil {
+			time.Sleep(20 * time.Millisecond)
+			return err
+		}
+	}
+}
+
+func TestCancelledRunWaitsForEverySource(t *testing.T) {
+	src := slowStopSource{started: make(chan struct{}), stopped: make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		<-src.started
+		time.Sleep(2 * time.Millisecond)
+		cancel()
+	}()
+
+	graph, err := New(Config{Workers: 2}, labWiring(t), src).Run(ctx)
+	if err != nil {
+		t.Fatalf("Run() error = %v, want nil with partial output", err)
+	}
+	if !graph.Partial {
+		t.Error("graph.Partial = false, want true after cancellation")
+	}
+	select {
+	case <-src.stopped:
+	default:
+		t.Fatal("Run() returned while a source goroutine was still running")
 	}
 }
 

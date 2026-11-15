@@ -98,7 +98,9 @@ func (t *Tracer) Run(ctx context.Context) (Graph, error) {
 		}(source)
 	}
 
+	readersDone := make(chan struct{})
 	go func() {
+		defer close(readersDone)
 		readers.Wait()
 		close(ingest)
 	}()
@@ -140,6 +142,8 @@ func (t *Tracer) Run(ctx context.Context) (Graph, error) {
 
 	accumulators.Wait()
 	<-dispatchDone
+	stopIngest()
+	<-readersDone
 
 	final := newTable()
 	sessions, events := 0, 0
