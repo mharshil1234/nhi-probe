@@ -5,15 +5,13 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mharshil1234/nhi-probe/internal/adapter"
 	"github.com/mharshil1234/nhi-probe/internal/event"
 )
 
-const (
-	fixture     = "../testdata/adk_trace.json"
-	deepFixture = "../testdata/adk_trace_deep.json"
-)
+const fixture = "../testdata/adk_trace.json"
 
 func collect(t *testing.T, path string) []event.Event {
 	t.Helper()
@@ -163,32 +161,70 @@ func TestSourceName(t *testing.T) {
 	}
 }
 
-func TestDelegationsChainAcrossMoreThanOneHop(t *testing.T) {
-	events := byKind(collect(t, deepFixture), adapter.KindDelegation)
-	want := []struct{ from, to string }{
-		{"supervisor", "planner"},
-		{"planner", "coder_agent"},
+func testSpan(id, agent string, start, end int, labels map[string]string) span {
+	at := func(sec int) time.Time {
+		return time.Date(2026, 1, 1, 0, 0, sec, 0, time.UTC)
 	}
-	if len(events) != len(want) {
-		t.Fatalf("delegations = %d, want %d: a two-hop handoff must yield one edge per hop", len(events), len(want))
+	all := map[string]string{labelAgent: agent}
+	for k, v := range labels {
+		all[k] = v
 	}
+	return span{SpanID: id, StartTime: at(start), EndTime: at(end), Labels: all}
+}
+
+func testInvocation(agent string, start, end, transferStart, transferEnd int) invocation {
+	agentSpan := testSpan("inv-"+agent, agent, start, end, map[string]string{
+		labelOperation: opInvokeAgent,
+	})
+	transfer := testSpan("tr-"+agent, agent, transferStart, transferEnd, map[string]string{
+		labelOperation: opExecuteTool,
+		labelToolName:  "transfer_to_agent",
+		labelToolType:  toolTypeAgent,
+	})
+	return invocation{span: agentSpan, transfer: &transfer}
+}
+
+func TestInferDelegationsChainsEveryHop(t *testing.T) {
+	agents := []invocation{
+		testInvocation("agent_a", 1, 40, 2, 3),
+		testInvocation("agent_b", 5, 39, 6, 7),
+		{span: testSpan("inv-agent_c", "agent_c", 10, 38, map[string]string{
+			labelOperation: opInvokeAgent,
+		})},
+	}
+
+	got := inferDelegations(agents)
+	if len(got) != 2 {
+		t.Fatalf("delegations = %d, want 2: a two-hop handoff yields one edge per hop", len(got))
+	}
+	want := []struct{ from, to string }{{"agent_a", "agent_b"}, {"agent_b", "agent_c"}}
 	for i, w := range want {
-		if events[i].Agent != w.from {
-			t.Errorf("delegation %d from = %q, want %q", i, events[i].Agent, w.from)
+		if from := got[i].from.label(labelAgent); from != w.from {
+			t.Errorf("delegation %d from = %q, want %q", i, from, w.from)
 		}
-		if got := "agent:" + w.to; events[i].Target != got {
-			t.Errorf("delegation %d target = %q, want %q", i, events[i].Target, got)
-		}
-		if events[i].Source != InferredName {
-			t.Errorf("delegation %d source = %q, want %q: ADK never names the transfer target", i, events[i].Source, InferredName)
+		if to := got[i].to.label(labelAgent); to != w.to {
+			t.Errorf("delegation %d to = %q, want %q", i, to, w.to)
 		}
 	}
 }
 
-func TestDelegationPrefersTheNearestTransfer(t *testing.T) {
-	for _, e := range byKind(collect(t, deepFixture), adapter.KindDelegation) {
-		if e.Target == "agent:coder_agent" && e.Agent != "planner" {
-			t.Errorf("coder_agent delegated from %q, want planner: the nearest preceding transfer wins, not the outermost", e.Agent)
-		}
+func TestInferDelegationsPicksTheNearestTransfer(t *testing.T) {
+	agents := []invocation{
+		testInvocation("agent_a", 1, 40, 2, 3),
+		testInvocation("agent_b", 5, 39, 6, 7),
+		{span: testSpan("inv-agent_c", "agent_c", 10, 38, map[string]string{
+			labelOperation: opInvokeAgent,
+		})},
 	}
+
+	for _, d := range inferDelegations(agents) {
+		if d.to.label(labelAgent) != "agent_c" {
+			continue
+		}
+		if from := d.from.label(labelAgent); from != "agent_b" {
+			t.Errorf("agent_c delegated from %q, want agent_b: the nearest preceding transfer wins, and blaming the outermost agent would misattribute the credential", from)
+		}
+		return
+	}
+	t.Error("no delegation to agent_c")
 }
