@@ -50,18 +50,8 @@ func newSession(id string) *session {
 func (s *session) observe(e event.Event) {
 	switch e.Kind {
 	case adapter.KindToolCall:
-		key := callKey{agent: e.Agent, target: e.Target, nhi: e.NHI}
-		seen, ok := s.calls[key]
-		if !ok {
-			s.calls[key] = &callCount{calls: 1, firstSeen: e.TS, lastSeen: e.TS}
-		} else {
-			seen.calls++
-			if e.TS.Before(seen.firstSeen) {
-				seen.firstSeen = e.TS
-			}
-			if e.TS.After(seen.lastSeen) {
-				seen.lastSeen = e.TS
-			}
+		for _, nhi := range credentialsOf(e) {
+			s.count(callKey{agent: e.Agent, target: e.Target, nhi: nhi}, e.TS)
 		}
 		s.agents[e.Agent] = true
 	case adapter.KindDelegation:
@@ -72,6 +62,41 @@ func (s *session) observe(e event.Event) {
 	case adapter.KindAgentStart:
 		s.agents[e.Agent] = true
 	}
+}
+
+func (s *session) count(key callKey, ts time.Time) {
+	seen, ok := s.calls[key]
+	if !ok {
+		s.calls[key] = &callCount{calls: 1, firstSeen: ts, lastSeen: ts}
+		return
+	}
+	seen.calls++
+	if ts.Before(seen.firstSeen) {
+		seen.firstSeen = ts
+	}
+	if ts.After(seen.lastSeen) {
+		seen.lastSeen = ts
+	}
+}
+
+func credentialsOf(e event.Event) []string {
+	if len(e.NHIs) == 0 {
+		return []string{e.NHI}
+	}
+	out := e.NHIs
+	if e.NHI != "" && !contains(out, e.NHI) {
+		out = append([]string{e.NHI}, out...)
+	}
+	return out
+}
+
+func contains(values []string, want string) bool {
+	for _, v := range values {
+		if v == want {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *session) chain(agent string) ([]string, bool) {

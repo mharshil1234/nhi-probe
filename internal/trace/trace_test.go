@@ -447,3 +447,27 @@ func TestChainGraphIsIndependentOfWorkerCount(t *testing.T) {
 		}
 	}
 }
+
+func TestEveryCredentialOnACallBecomesADirectEdge(t *testing.T) {
+	ts := time.Date(2026, time.November, 14, 12, 0, 0, 0, time.UTC)
+	src := staticSource{name: "proxy", events: []event.Event{{
+		TS: ts, Source: "proxy", Session: "p-1", Span: "1", Agent: "codex",
+		Kind: adapter.KindToolCall, Target: "mcp:github/issue_write",
+		NHI: "aaaaaaaaaaaa", NHIs: []string{"aaaaaaaaaaaa", "bbbbbbbbbbbb"},
+	}}}
+	graph, err := New(Config{Workers: 2}, nil, src).Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	var got []string
+	for _, e := range graph.Edges {
+		if e.Use != UseDirect || e.Calls != 1 {
+			t.Errorf("edge %+v, want one direct call", e)
+		}
+		got = append(got, e.NHI)
+	}
+	want := []string{"fp:aaaaaaaaaaaa", "fp:bbbbbbbbbbbb"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("edge NHIs = %v, want %v", got, want)
+	}
+}
