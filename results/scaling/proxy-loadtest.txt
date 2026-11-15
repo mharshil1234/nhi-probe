@@ -1,0 +1,58 @@
+# proxy load test against @modelcontextprotocol/server-everything 2.3.0 (streamableHttp), fresh server per run
+# 'old' = commit aa66caf, 'new' = 33f6bf4 (pooled copy buffer + MaxConnsPerHost)
+
+== old c=1000 peakRSS=439MiB events=20020
+direct   n=20000 errors=231  p50 61.095ms  p90 212.762ms  p99 7662.326ms  mean 394.964ms  2193 req/s
+proxied  n=20000 errors=0  p50 154.394ms  p90 194.532ms  p99 6735.292ms  mean 422.520ms  1035 req/s
+throughput     direct 2193 req/s, proxied 1035 req/s (47.2% of baseline)
+== new c=1000 peakRSS=115MiB events=20020
+direct   n=20000 errors=385  p50 61.673ms  p90 232.983ms  p99 30000.566ms  mean 841.697ms  585 req/s
+proxied  n=20000 errors=0  p50 117.317ms  p90 245.071ms  p99 7858.723ms  mean 397.780ms  2037 req/s
+throughput     direct 585 req/s, proxied 2037 req/s (348.3% of baseline)
+== old c=1000 peakRSS=475MiB events=20020
+direct   n=20000 errors=10  p50 69.049ms  p90 224.661ms  p99 7799.679ms  mean 407.966ms  1413 req/s
+proxied  n=20000 errors=0  p50 176.542ms  p90 217.530ms  p99 7357.445ms  mean 370.260ms  1100 req/s
+throughput     direct 1413 req/s, proxied 1100 req/s (77.8% of baseline)
+== new c=1000 peakRSS=119MiB events=20020
+direct   n=20000 errors=232  p50 53.851ms  p90 219.756ms  p99 28996.746ms  mean 834.484ms  597 req/s
+proxied  n=20000 errors=383  p50 68.449ms  p90 237.928ms  p99 30000.523ms  mean 847.679ms  604 req/s
+throughput     direct 597 req/s, proxied 604 req/s (101.2% of baseline)
+== old c=1000 peakRSS=429MiB events=20020
+direct   n=20000 errors=227  p50 67.389ms  p90 238.656ms  p99 8892.825ms  mean 453.088ms  743 req/s
+proxied  n=20000 errors=55  p50 192.084ms  p90 252.581ms  p99 8618.758ms  mean 498.792ms  524 req/s
+throughput     direct 743 req/s, proxied 524 req/s (70.5% of baseline)
+== new c=1000 peakRSS=119MiB events=20020
+direct   n=20000 errors=39  p50 108.185ms  p90 217.741ms  p99 8753.769ms  mean 449.956ms  1495 req/s
+proxied  n=20000 errors=8  p50 88.312ms  p90 198.940ms  p99 11677.026ms  mean 455.288ms  1093 req/s
+throughput     direct 1495 req/s, proxied 1093 req/s (73.1% of baseline)
+
+== new c=1 peakRSS=21MiB events=2020
+direct   n=2000 errors=0  p50 0.567ms  p90 0.954ms  p99 1.753ms  mean 0.666ms  1500 req/s
+proxied  n=2000 errors=0  p50 1.103ms  p90 1.346ms  p99 1.801ms  mean 1.134ms  881 req/s
+added latency  p50 +0.536ms  p90 +0.392ms  p99 +0.048ms  mean +0.468ms
+throughput     direct 1500 req/s, proxied 881 req/s (58.8% of baseline)
+== new c=1 peakRSS=22MiB events=2020
+direct   n=2000 errors=0  p50 0.653ms  p90 1.051ms  p99 2.178ms  mean 0.730ms  1370 req/s
+proxied  n=2000 errors=0  p50 1.048ms  p90 1.360ms  p99 1.904ms  mean 1.106ms  904 req/s
+added latency  p50 +0.395ms  p90 +0.309ms  p99 -0.274ms  mean +0.376ms
+throughput     direct 1370 req/s, proxied 904 req/s (66.0% of baseline)
+== new c=8 peakRSS=25MiB events=5020
+direct   n=5000 errors=0  p50 2.681ms  p90 5.721ms  p99 10.981ms  mean 3.417ms  2340 req/s
+proxied  n=5000 errors=0  p50 2.616ms  p90 5.253ms  p99 10.187ms  mean 3.350ms  2383 req/s
+added latency  p50 -0.065ms  p90 -0.468ms  p99 -0.795ms  mean -0.067ms
+throughput     direct 2340 req/s, proxied 2383 req/s (101.8% of baseline)
+== new c=8 peakRSS=26MiB events=5020
+direct   n=5000 errors=0  p50 2.786ms  p90 6.010ms  p99 13.107ms  mean 3.807ms  2100 req/s
+proxied  n=5000 errors=0  p50 2.447ms  p90 4.854ms  p99 10.062ms  mean 3.090ms  2587 req/s
+added latency  p50 -0.338ms  p90 -1.156ms  p99 -3.045ms  mean -0.717ms
+throughput     direct 2100 req/s, proxied 2587 req/s (123.2% of baseline)
+== new c=64 peakRSS=33MiB events=10020
+direct   n=10000 errors=0  p50 22.741ms  p90 31.106ms  p99 46.849ms  mean 25.870ms  2469 req/s
+proxied  n=10000 errors=0  p50 20.878ms  p90 30.633ms  p99 49.518ms  mean 24.148ms  2642 req/s
+added latency  p50 -1.863ms  p90 -0.473ms  p99 +2.670ms  mean -1.722ms
+throughput     direct 2469 req/s, proxied 2642 req/s (107.0% of baseline)
+== new c=64 peakRSS=30MiB events=10020
+direct   n=10000 errors=0  p50 23.014ms  p90 32.788ms  p99 45.781ms  mean 27.311ms  2336 req/s
+proxied  n=10000 errors=0  p50 21.581ms  p90 31.084ms  p99 48.801ms  mean 24.267ms  2615 req/s
+added latency  p50 -1.433ms  p90 -1.704ms  p99 +3.020ms  mean -3.044ms
+throughput     direct 2336 req/s, proxied 2615 req/s (111.9% of baseline)

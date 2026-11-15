@@ -1,0 +1,52 @@
+# proxy before fix (aa66caf), 1000 concurrent tools/call against server-everything
+
+## heap, alloc_space, whole run
+      flat  flat%   sum%        cum   cum%
+  708.18MB 60.12% 60.12%   855.45MB 72.62%  github.com/mharshil1234/nhi-probe/internal/proxy.(*HTTP).ServeHTTP
+   78.95MB  6.70% 66.82%    78.95MB  6.70%  bufio.NewWriterSize (inline)
+   71.77MB  6.09% 72.91%    71.77MB  6.09%  bufio.NewReaderSize (inline)
+   41.02MB  3.48% 76.39%    45.52MB  3.86%  net/textproto.readMIMEHeader
+      21MB  1.78% 78.17%   202.57MB 17.20%  net/http.(*Transport).dialConn
+   18.50MB  1.57% 79.75%    18.50MB  1.57%  net/textproto.MIMEHeader.Add (inline)
+   17.50MB  1.49% 81.23%    17.50MB  1.49%  net/http.Header.Clone (inline)
+   17.50MB  1.49% 82.72%       24MB  2.04%  context.(*cancelCtx).propagateCancel
+   12.50MB  1.06% 83.78%    12.50MB  1.06%  context.(*cancelCtx).Done
+    9.51MB  0.81% 84.59%     9.51MB  0.81%  runtime.mallocgc
+    9.50MB  0.81% 85.39%    10.50MB  0.89%  io.ReadAll
+       8MB  0.68% 86.07%        8MB  0.68%  net/url.parse
+
+## heap, inuse_space, mid-run snapshot (same handler and transport settings, served with net/http/pprof attached)
+      flat  flat%   sum%        cum   cum%
+   10.50MB 13.69% 13.69%    37.53MB 48.91%  net/http.(*Transport).dialConn
+   10.03MB 13.07% 26.76%    10.03MB 13.07%  bufio.NewWriterSize (inline)
+    9.58MB 12.49% 39.24%     9.58MB 12.49%  runtime.mallocgc
+    8.50MB 11.08% 50.32%    10.50MB 13.69%  context.(*cancelCtx).propagateCancel
+    7.03MB  9.16% 59.48%     7.03MB  9.16%  bufio.NewReaderSize (inline)
+       5MB  6.52% 66.00%     6.50MB  8.47%  net/http.(*Transport).getConn
+    3.50MB  4.56% 70.56%     3.50MB  4.56%  context.(*cancelCtx).Done
+    2.50MB  3.26% 73.82%        7MB  9.12%  context.AfterFunc
+       2MB  2.61% 76.42%        2MB  2.61%  net/textproto.readMIMEHeader
+       2MB  2.61% 79.03%        2MB  2.61%  net.newFD (inline)
+    1.50MB  1.95% 80.99%        7MB  9.12%  context.WithDeadlineCause
+    1.50MB  1.95% 82.94%     1.50MB  1.95%  syscall.anyToSockaddr
+
+## goroutines by owning frame, mid-run snapshot (28,796 total)
+7271 net/http.(*Transport).dial
+1044 net/http.(*persistConn).writeLoop
+1044 net/http.(*persistConn).Read
+ 980 net/http.(*connReader).Read
+
+## cpu, top 12 cumulative
+      flat  flat%   sum%        cum   cum%
+    12.18s 58.67% 58.67%     12.18s 58.67%  internal/runtime/syscall/linux.Syscall6
+     0.02s 0.096% 58.77%        12s 57.80%  net/http.(*Transport).startDialConnForLocked.func1
+     0.01s 0.048% 58.82%     11.97s 57.66%  net/http.(*Transport).dialConnFor
+     0.01s 0.048% 58.86%     11.58s 55.78%  syscall.RawSyscall6
+         0     0% 58.86%     11.50s 55.39%  net/http.(*Transport).dialConn
+         0     0% 58.86%     11.32s 54.53%  syscall.Syscall
+     0.02s 0.096% 58.96%     11.17s 53.81%  net.(*Dialer).DialContext
+         0     0% 58.96%     11.17s 53.81%  net/http.(*Transport).dial
+     0.01s 0.048% 59.01%     10.88s 52.41%  net.(*sysDialer).dialParallel
+     0.01s 0.048% 59.06%     10.87s 52.36%  net.(*sysDialer).dialSerial
+         0     0% 59.06%     10.83s 52.17%  net.(*sysDialer).dialSingle
+         0     0% 59.06%     10.82s 52.12%  net.(*sysDialer).dialTCP

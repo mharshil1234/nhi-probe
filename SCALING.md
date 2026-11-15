@@ -62,37 +62,60 @@ plus the walker, so the last doubling has little headroom left.
 
 ## proxy
 
-Upstream is `tools/mcpstub`, a local concurrent MCP server over Streamable HTTP that
-answers `initialize`, `tools/list` and `tools/call`. The load generator
-(`tools/loadtest`) measures the same payload directly against the upstream and then
-through the proxy, so the reported figure is the *added* cost of the proxy hop.
+Upstream is the official MCP reference server, `@modelcontextprotocol/server-everything`
+2.3.0, running its Streamable HTTP transport on loopback. It is a real MCP server, not
+ours, and it requires the full protocol. So `tools/loadtest` opens one MCP session per
+worker (`initialize`, then `notifications/initialized`, then the `Mcp-Session-Id` on
+every request), and then times only `tools/call` requests to its `echo` tool. A call
+counts as successful only if its JSON-RPC response carries a `result`.
 
-At the required 1,000 concurrent `tools/call` requests (20,000 requests per target):
+The load generator measures the same calls directly against the server and then
+through the proxy, so the figures below are the *added* cost of the hop. The server is
+restarted before every run. Raw output is in `results/scaling/proxy-loadtest.txt`.
 
-| | p50 | p90 | p99 | mean | throughput |
-|---|----:|----:|----:|-----:|-----------:|
-| direct  |  0.396ms |  36.696ms |  81.524ms | 11.167ms | 85,343 req/s |
-| proxied | 25.383ms |  61.480ms | 119.462ms | 30.350ms | 32,059 req/s |
-| **added** | **+24.987ms** | **+24.783ms** | **+37.937ms** | +19.183ms | |
+| concurrency | requests | added p50 | added p99 | proxied throughput | proxy peak RSS | events recorded |
+|------------:|---------:|----------:|----------:|-------------------:|---------------:|----------------:|
+| 1    |  2,000 | +0.395 / +0.536ms | −0.274 / +0.048ms |  881–904 req/s | 21–22 MiB |  2,020 / 2,020 |
+| 8    |  5,000 | −0.338 / −0.065ms | −3.045 / −0.795ms | 2,383–2,587 req/s | 25–26 MiB |  5,020 / 5,020 |
+| 64   | 10,000 | −1.863 / −1.433ms | +2.670 / +3.020ms | 2,615–2,642 req/s | 30–33 MiB | 10,020 / 10,020 |
+| 1000 | 20,000 | see below | see below | 604–2,037 req/s | 115–119 MiB | 20,020 / 20,020 |
 
-That p50 is almost entirely queueing, not proxy work. With 1,000 requests in flight at
-32,059 req/s, Little's Law puts mean latency at 1000/32059 = 31.2ms, which is what the
-mean measures; the direct case likewise sits at 1000/85343 = 11.7ms against a measured
-11.2ms. The queue depth, not the per-request cost, dominates both columns.
+Each cell gives the range over two runs, or three at 1,000 concurrency. Every call was
+recorded exactly once at every level, and the proxy returned zero errors at 1, 8 and 64
+concurrent requests.
 
-The per-hop cost is therefore measured separately at low concurrency:
+**The proxy adds about 0.4–0.5ms at p50 per `tools/call` when unloaded, and nothing
+measurable at p99.** That hop covers:
 
-| concurrency | added p50 | added p99 | proxied throughput |
-|------------:|----------:|----------:|-------------------:|
-| 1   | +0.127ms | +0.258ms |  4,668 req/s |
-| 8   | +0.344ms | +0.711ms | 16,676 req/s |
-| 64  | +1.442ms | +1.259ms | 19,796 req/s |
-| 1000 | +24.987ms | +37.937ms | 32,059 req/s |
+- an extra TCP hop to loopback
+- a full read of the request body
+- a JSON-RPC parse of a copy of the body
+- fingerprinting of headers and arguments
+- one appended event
 
-**The proxy adds 127µs at p50 and 258µs at p99 per `tools/call`.** That covers an extra
-TCP hop, a full read of the request body, a JSON-RPC parse on a copy, credential
-fingerprinting, and one event appended to the log. All 20,020 calls were recorded with
-zero errors at every concurrency level.
+At 8 and 64 concurrent requests the added latency is inside run-to-run noise, and
+sometimes negative. This is because the reference server is the bottleneck there, at
+about 2,500 req/s. The proxy's bounded upstream pool also queues requests in front of
+the server instead of letting them all through at once.
+
+**1,000 concurrent requests saturate the upstream, not the proxy.** At that level the
+reference server itself fails:
+
+- direct runs swing between 585 and 2,193 req/s
+- 10 to 385 direct requests per run hit the 30s client timeout
+- direct p99 reaches 7.7–30s
+
+The proxied range, 604–2,037 req/s, overlaps the direct range. The proxied passes timed
+out 0, 383 and 8 requests in runs where the direct passes timed out 385, 232 and 39. Added latency
+measured against a baseline that noisy is not meaningful, so it is not quoted. What
+the 1,000-concurrency runs do establish:
+
+- capture stays exact
+- the proxy's peak RSS is 115–119 MiB
+- before the fix in bottleneck 5 below, that figure was 429–475 MiB
+
+A faster real upstream would allow a clean added-latency figure at 1,000 concurrency;
+see Known gaps.
 
 ## trace
 
@@ -140,9 +163,11 @@ Output is byte-identical at 4, 8 and 16 workers against the 1-worker run, on all
 
 ## Profiles of the largest runs
 
-Both largest runs were profiled with `-cpuprofile` and `-memprofile`. The CPU profiles are
-quoted in place above: the 10.3 GiB scan at 16 workers under `## scan`, the 10M-event
-trace at 16 workers under `## trace`.
+All three largest runs were profiled with `-cpuprofile` and `-memprofile`. The CPU
+profiles are quoted in place: the 10.3 GiB scan at 16 workers under `## scan`, and the
+10M-event trace at 16 workers under `## trace`. The proxy at 1,000 concurrent calls, the
+run whose heap and goroutine profiles found bottleneck 5, is quoted there, with the full
+reports in `results/scaling/proxy-before-profiles.txt`.
 
 The heap profiles are the quieter result. Live heap at the end of each run, `inuse_space`:
 
@@ -163,8 +188,9 @@ not by retained data.
 
 ## Bottlenecks found and fixed
 
-Three bottlenecks were found from profiles and measurements rather than from guesses.
-Each fix was verified to leave output unchanged.
+Five bottlenecks were found from profiles and measurements rather than from guesses.
+Each fix was verified to leave output unchanged. A sixth, in `trace` ingest, is measured
+and explained under `## trace` but not fixed.
 
 ### 1. Detector patterns recompiled on every line (38.7x)
 
@@ -222,6 +248,11 @@ Better precision *and* faster than the original. `TestMatchRejectsWordInteriorMa
 pins the exact strings that caused each false positive, so the regression cannot return.
 
 ### 3. Proxy upstream connection churn (2.1x)
+
+This one was found and measured against `tools/mcpstub`, a minimal MCP responder in this
+repository, before the proxy was re-measured against the reference server. The numbers
+below are stub-relative and are kept as the record of that fix; the headline proxy
+figures are the ones under `## proxy`.
 
 The first 1,000-concurrency run showed the proxy delivering 27% of baseline throughput
 and adding 54.8ms at p50. `proxy.NewHTTP` was called with a `nil` client and fell back
@@ -284,9 +315,51 @@ commutative merge.
 **43x less memory and 1.3x faster.** The JSON output is byte-identical to the pre-fix run
 at all four worker counts.
 
+### 5. Proxy dial storm behind a slow upstream (3.8x memory)
+
+Against the real reference server at 1,000 concurrent calls, the proxy's peak RSS was
+**429–475 MiB**, uncomfortably close to the 512 MB bar, and it had never been measured
+before. The heap profile could not explain it: the live heap was 77 MB mid-run. The
+goroutine profile could. It showed **28,796 goroutines**:
+
+```
+7271 net/http.(*Transport).dial
+1044 net/http.(*persistConn).writeLoop
+1044 net/http.(*persistConn).Read
+ 980 net/http.(*connReader).Read
+```
+
+The fix in bottleneck 3 capped *idle* upstream connections and left `MaxConnsPerHost` at
+its default of zero, which means unlimited. When all ~1,044 pooled connections were busy
+behind a slow upstream, every further request started a new dial, and the dials piled up
+against the server's full accept backlog. Each held a goroutine, its stack and a socket.
+Goroutine stacks are not heap, which is why the heap profile showed nothing.
+
+Fix: set `MaxConnsPerHost` to `-upstream-conns` too, so a request beyond the cap waits
+for a pooled connection instead of dialling: backpressure, not a dial storm. The same
+profile showed `ServeHTTP` allocating 708 MB over the run, almost all of it a fresh
+32 KiB copy buffer per request, so that buffer is now pooled. Pooling alone brought peak
+RSS from 438–445 to 394–403 MiB, two runs each against a server that was not restarted
+between runs. The connection cap did the rest.
+
+Three runs of each binary, alternated, against a freshly started reference server each
+time. Raw output is in `results/scaling/proxy-loadtest.txt`, and the before-fix profiles
+are in `results/scaling/proxy-before-profiles.txt`.
+
+| | proxy peak RSS | proxied throughput | events recorded |
+|---|---------------:|-------------------:|----------------:|
+| before | 429 / 439 / 475 MiB | 524 / 1,035 / 1,100 req/s | 20,020 of 20,020 each run |
+| after  | 115 / 119 / 119 MiB | 604 / 1,093 / 2,037 req/s | 20,020 of 20,020 each run |
+
+**3.8x less memory** at the same load. Throughput is reported but not claimed as an
+improvement, because the upstream is saturated at this concurrency and its own direct
+throughput varied from 585 to 2,193 req/s across these runs. `TestUpstreamClientBoundsConnectionsPerHost`
+pins the cap.
+
 ## Memory
 
-Peak RSS never approached the 512 MB bar. `scan` holds 21–63 MiB while walking 10.3 GiB
+Every run finished under the 512 MB bar, but one came within 37 MiB of it: the proxy at
+1,000 concurrent calls peaked at 475 MiB before the fix in bottleneck 5. `scan` holds 21–63 MiB while walking 10.3 GiB
 because files stream line by line and only distinct findings are kept. The limits that
 make this hold regardless of input are a 4 MB cap per file, a 1 MB cap per line, and
 deduplication by fingerprint rather than by occurrence.
@@ -297,9 +370,20 @@ footprint tracks how many distinct agent-to-tool relationships exist, not how ma
 flow through them. Ten million events over ten thousand sessions fit in 61 MiB.
 
 `proxy` streams request and response bodies and never buffers a conversation, so its
-footprint is set by concurrency rather than traffic volume.
+footprint is set by concurrency rather than traffic volume: 21–33 MiB at up to 64
+concurrent calls, and 115–119 MiB at 1,000. With upstream connections capped, the
+ceiling is set by `-upstream-conns`, not by how slow the upstream is.
 
 Determinism and memory are related here: because every aggregation step is commutative,
 the merge order is free, which is what lets shards run without a global lock and still
 produce byte-identical output at any worker count. `EdgeKey` is exactly the comparison key
 used by `sorted()`, so map iteration order cannot leak into the output.
+
+## Known gaps
+
+- **No clean added-latency figure at 1,000 concurrency.** The reference server saturates
+  first. A faster real MCP server, such as the official Go SDK's example server, would
+  give one. It was not run here.
+- **The `trace` ingest bottleneck is not fixed.** It is described under `## trace`.
+- **Raw `.pprof` files are not committed**, because they embed absolute source paths
+  from the build machine. The quoted profiles are `go tool pprof -top` output.
