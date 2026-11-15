@@ -10,8 +10,9 @@ three sources to answer the question, and marks which parts of its answer are in
 
 ```
 AGENT        USE        CALLS  PATH
-codex        implicit   1      codex > mcp:github/get_me
-coder_agent  direct     1      coder_agent > mcp:github/issue_write
+codex        direct     2      codex > mcp:slack/slack_post_message
+coder_agent  direct     2      coder_agent > mcp:github/list_issues
+codex        implicit   1      codex > mcp:github/issue_write
 root_agent   delegated  1      root_agent > coder_agent > mcp:github/issue_write
 ```
 
@@ -79,7 +80,7 @@ Ingests proxy events plus a cloud source (Google Cloud Trace from ADK) and a loc
 `(NHI, agent, path)` with call count, first seen and last seen.
 
 ```bash
-nhi-probe trace -proxy-events captures/proxy_events.jsonl \
+nhi-probe trace -proxy-events captures/proxy_codex_slack.jsonl,captures/proxy_adk.jsonl \
                 -adk-trace captures/adk_trace.json \
                 -codex-session captures/codex_session.jsonl \
                 -codex-config captures/codex_config.toml \
@@ -96,46 +97,69 @@ Three kinds of use are distinguished:
 
 ## Reproduce the committed results
 
-`captures/` holds redacted real lab data; `results/` holds the output of these two
-commands over it.
+`captures/` holds redacted real lab data from three days:
+
+| capture | source | recorded (UTC) |
+|---|---|---|
+| `codex_session.jsonl` | Codex CLI session log (local source) | 2026-11-12 15:05 |
+| `adk_trace.json` | Google Cloud Trace export of the ADK run (cloud source) | 2026-11-14 15:22–15:24 |
+| `proxy_adk.jsonl` | proxy in front of GitHub MCP, client `coder_agent` | 2026-11-15 07:10–07:21 |
+| `proxy_codex_{github,notion,slack}.jsonl` | proxy in front of each Codex MCP server | 2026-11-15 07:57–08:06 |
+| `codex_config.toml`, `adk_coder_agent.py` | agent config and source, for wiring | 2026-11-15 |
+
+`results/` holds the output of these commands over them. `scan.live.txt` is the same
+scan over the live `~/.codex/config.toml`.
 
 ```bash
 nhi-probe scan  -codex-config captures/codex_config.toml \
                 -adk-source captures/adk_coder_agent.py
 nhi-probe trace -codex-session captures/codex_session.jsonl \
                 -adk-trace captures/adk_trace.json \
-                -proxy-events captures/proxy_events.jsonl \
+                -proxy-events captures/proxy_adk.jsonl,captures/proxy_codex_github.jsonl,captures/proxy_codex_notion.jsonl,captures/proxy_codex_slack.jsonl \
                 -codex-config captures/codex_config.toml \
                 -adk-source captures/adk_coder_agent.py
 ```
 
-The trace output is the whole thesis in five rows: all three use kinds, an inferred
-delegation, a reconciled identity, and three risks.
+`results/trace.logs-only.txt` is the same trace without `-proxy-events`.
+
+The trace output shows all three use kinds, an inferred delegation chain, four
+reconciled identities and a token-passthrough risk:
 
 ```
-NHI                                     AGENT        USE        CALLS  INFERRED  FIRST SEEN  PATH
-env:GITHUB_PERSONAL_ACCESS_TOKEN        codex        implicit   1      false     15:05:27    codex > mcp:github/get_me
-env:GITHUB_PERSONAL_ACCESS_TOKEN        codex        implicit   1      false     15:05:34    codex > mcp:github/issue_write
-fp:291c139d9921                         coder_agent  direct     1      false     18:50:09    coder_agent > mcp:github/issue_write
-fp:291c139d9921 (env:GITHUB_PAT_CODER)  coder_agent  implicit   1      true      15:23:57    root_agent > coder_agent > mcp:github/issue_write
-fp:291c139d9921 (env:GITHUB_PAT_CODER)  root_agent   delegated  1      true      15:23:57    root_agent > coder_agent > mcp:github/issue_write
+NHI                                                 AGENT        USE        CALLS  INFERRED  FIRST SEEN (UTC)     LAST SEEN (UTC)      PATH
+fp:383105a92102                                     codex        direct     1      false     2026-11-15 07:57:46  2026-11-15 07:57:46  codex > mcp:notion/API-post-search
+fp:7c32ae926d88                                     codex        direct     3      false     2026-11-15 08:03:43  2026-11-15 08:04:00  codex > mcp:slack/slack_get_channel_history
+fp:7c32ae926d88                                     codex        direct     3      false     2026-11-15 07:58:10  2026-11-15 08:05:47  codex > mcp:slack/slack_list_channels
+fp:7c32ae926d88                                     codex        direct     2      false     2026-11-15 08:05:26  2026-11-15 08:06:34  codex > mcp:slack/slack_post_message
+fp:979b495122b7                                     codex        direct     1      false     2026-11-15 07:57:30  2026-11-15 07:57:30  codex > mcp:github/get_me
+fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex        implicit   1      true      2026-11-12 15:05:27  2026-11-12 15:05:27  codex > mcp:github/get_me
+fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex        implicit   1      true      2026-11-12 15:05:34  2026-11-12 15:05:34  codex > mcp:github/issue_write
+fp:979b495122b7                                     codex        direct     1      false     2026-11-15 07:57:30  2026-11-15 07:57:30  codex > mcp:github/list_issues
+fp:a67b34875d4a                                     coder_agent  direct     2      false     2026-11-15 07:10:20  2026-11-15 07:21:27  coder_agent > mcp:github/list_issues
+fp:a67b34875d4a (env:GITHUB_PAT_CODER)              coder_agent  implicit   1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
+fp:a67b34875d4a (env:GITHUB_PAT_CODER)              root_agent   delegated  1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
 
-RISK               SEVERITY  NHI                  AGENTS      DETAIL
-token_passthrough  high      fp:291c139d9921      root_agent  credential reached through 1 delegating agent(s) that are not wired to it
-unused_nhi         low       env:NOTION_TOKEN     codex       wired to codex but never observed in use
-unused_nhi         low       env:SLACK_BOT_TOKEN  codex       wired to codex but never observed in use
+RISK               SEVERITY  NHI              AGENTS      DETAIL
+token_passthrough  high      fp:a67b34875d4a  root_agent  credential reached through 1 delegating agent(s) that are not wired to it
 ```
 
-`LAST SEEN` is in the table too, elided above for width; `-json` carries every field.
+Four distinct fingerprints appear, one per lab credential. That includes the two GitHub
+PATs, which the proxy proves are different tokens.
+
+The logs-only run shows what the same lab looks like without the proxy
+(`results/trace.logs-only.txt`). Every edge is implicit, and Notion and Slack are
+flagged `unused_nhi`, because neither log covers a Notion or Slack call. The proxy
+captures then show both in use on 15 November. That is the caveat on `unused_nhi`
+demonstrated on real data: absence of use is only absence in the window you observed.
 
 ## Two decisions worth explaining
 
 ### Credential identity is reconciled, not assumed
 
-The proxy reports a credential as `fp:291c139d9921`, a fingerprint of what was on the wire.
-The config reports `env:GITHUB_PAT_CODER`, the name of a variable. They may be one identity
-seen from two directions, but `scan` never reads the variable's value, so nothing can
-prove it. `trace` can only infer it.
+The proxy reports a credential as a fingerprint of what was on the wire, such as
+`fp:a67b34875d4a`. The config reports a variable name, such as `env:GITHUB_PAT_CODER`.
+They may be one identity seen from two directions, but `scan` never reads the
+variable's value, so nothing can prove it. `trace` can only infer it.
 
 `trace` binds them only when exactly one observed fingerprint and exactly one config
 wiring exist for an `(agent, server)` pair. Given two of either, it refuses and leaves
@@ -143,11 +167,11 @@ both identities standing, because a wrong binding is worse than an unresolved on
 edge is marked `reconciled` and keeps the old reference as an alias, so the output never
 hides which identity was observed and which was inferred.
 
-The binding in `results/` joins two separate runs, not one call seen twice. The proxy event
-in `captures/proxy_events.jsonl` was recorded at 18:50 UTC on 14 November; the ADK trace
-in `captures/adk_trace.json` covers 15:22–15:24 UTC the same day. That is why the direct
-`coder_agent` row and the delegated `root_agent` chain have different first-seen times,
-and why the reconciled rows are marked `inferred`.
+In `results/` the bindings reach across days. The fingerprints were observed on
+15 November. The ADK trace (14 November) and the Codex log (12 November) never show a
+credential, so their rows take the fingerprint by binding and are marked `inferred`.
+The binding is right only if the same token was exported on those days, which no source
+in the lab can show.
 
 ### Delegation from ADK is inferred, and says so
 
