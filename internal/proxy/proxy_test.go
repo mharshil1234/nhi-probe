@@ -519,3 +519,73 @@ func FuzzStdioForwardsArbitraryBytesUnchanged(f *testing.F) {
 		}
 	})
 }
+
+func TestHTTPStreamsServerSentEventsWithoutBuffering(t *testing.T) {
+	first := "event: message\ndata: " + strings.TrimSuffix(replyLine, "\n") + "\n\n"
+	second := "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\n\n"
+	release := make(chan struct{})
+
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Mcp-Session-Id", "mcp-abc")
+		_, _ = io.WriteString(w, first)
+		w.(http.Flusher).Flush()
+		<-release
+		_, _ = io.WriteString(w, second)
+	}))
+	defer upstream.Close()
+
+	rec := &recorder{}
+	opts := baseOptions(rec)
+	proxy, err := NewHTTP(opts, upstream.URL, upstream.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := httptest.NewServer(proxy)
+	defer front.Close()
+
+	request, _ := http.NewRequest(http.MethodPost, front.URL, strings.NewReader(toolCallLine))
+	request.Header.Set("Accept", "application/json, text/event-stream")
+	response, err := front.Client().Do(request)
+	if err != nil {
+		close(release)
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+
+	if got := response.Header.Get("Content-Type"); got != "text/event-stream" {
+		t.Errorf("Content-Type = %q, want text/event-stream", got)
+	}
+	if got := response.Header.Get("Mcp-Session-Id"); got != "mcp-abc" {
+		t.Errorf("Mcp-Session-Id = %q, want it forwarded", got)
+	}
+
+	early := make([]byte, len(first))
+	readDone := make(chan error, 1)
+	go func() {
+		_, err := io.ReadFull(response.Body, early)
+		readDone <- err
+	}()
+	select {
+	case err := <-readDone:
+		if err != nil {
+			close(release)
+			t.Fatalf("read first event: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("first event was held back until the upstream finished: the proxy buffers SSE")
+	}
+	close(release)
+
+	rest, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(early) + string(rest); got != first+second {
+		t.Errorf("stream = %q, want %q", got, first+second)
+	}
+	if n := len(rec.all()); n != 1 {
+		t.Errorf("events = %d, want 1 for the tools/call", n)
+	}
+}
