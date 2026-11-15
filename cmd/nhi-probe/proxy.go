@@ -28,10 +28,29 @@ func runProxy(ctx context.Context, args []string) error {
 	session := flags.String("session", "", "session id recorded on events")
 	eventsPath := flags.String("events", "", "append recorded events as JSONL to this path")
 	includeEnv := flags.Bool("include-env", false, "fingerprint credentials in this process environment")
-	upstreamConns := flags.Int("upstream-conns", defaultUpstreamConns, "idle upstream connections kept per host (http mode)")
+	upstreamConns := flags.Int("upstream-conns", defaultUpstreamConns, "upstream connections per host, idle and active (http mode)")
+	cpuProfile := flags.String("cpuprofile", "", "write a CPU profile to this path")
+	memProfile := flags.String("memprofile", "", "write a heap profile to this path on exit")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("parse proxy flags: %w", err)
 	}
+
+	if *cpuProfile != "" {
+		stop, err := startCPUProfile(*cpuProfile)
+		if err != nil {
+			return err
+		}
+		defer stop()
+	}
+	if *memProfile != "" {
+		defer func() {
+			if err := writeHeapProfile(*memProfile); err != nil {
+				fmt.Fprintf(os.Stderr, "nhi-probe: %v\n", err)
+			}
+		}()
+	}
+	stats := startStats()
+	defer stats.report("proxy", 0, "")
 
 	sink, closeSink, err := eventSink(*eventsPath)
 	if err != nil {
@@ -73,6 +92,7 @@ func upstreamClient(conns int) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConns = conns
 	transport.MaxIdleConnsPerHost = conns
+	transport.MaxConnsPerHost = conns
 	transport.IdleConnTimeout = 90 * time.Second
 	return &http.Client{Transport: transport}
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -205,5 +206,30 @@ func TestStdioProxyInterruptFlushesEventsWithinBudget(t *testing.T) {
 	}
 	if e.Target != "mcp:github/get_me" || e.Kind != adapter.KindToolCall {
 		t.Errorf("recorded event = %+v, want a get_me tool call", e)
+	}
+}
+
+func TestUpstreamClientBoundsConnectionsPerHost(t *testing.T) {
+	tests := []struct {
+		name  string
+		conns int
+		want  int
+	}{
+		{name: "explicit", conns: 64, want: 64},
+		{name: "default when unset", conns: 0, want: defaultUpstreamConns},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			transport, ok := upstreamClient(tt.conns).Transport.(*http.Transport)
+			if !ok {
+				t.Fatal("upstream client does not use an *http.Transport")
+			}
+			if transport.MaxConnsPerHost != tt.want {
+				t.Errorf("MaxConnsPerHost = %d, want %d: unbounded dials pile up behind a slow upstream", transport.MaxConnsPerHost, tt.want)
+			}
+			if transport.MaxIdleConnsPerHost != tt.want {
+				t.Errorf("MaxIdleConnsPerHost = %d, want %d", transport.MaxIdleConnsPerHost, tt.want)
+			}
+		})
 	}
 }
