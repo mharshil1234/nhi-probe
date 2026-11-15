@@ -64,9 +64,13 @@ nhi-probe proxy -mode stdio -command "npx -y @modelcontextprotocol/server-filesy
                 -client codex -server filesystem -events proxy_events.jsonl
 ```
 
-This is the only source that sees the credential itself. It records a SHA-256 fingerprint
-plus a first-4/last-4 mask, taken from the `Authorization` header, then the call
-arguments, then the environment, in that precedence.
+This is the only source that sees the credential itself. It fingerprints every distinct
+credential on the call: in the `Authorization`, `Proxy-Authorization` and `X-Api-Key`
+headers, in any other header the detectors recognise, in the call arguments, and (with
+`-include-env`) in the environment. The first one found, in that order, is the event's
+`nhi`. All of them are in `nhis`, and each becomes its own direct edge in `trace`. An
+event records SHA-256 fingerprints only, never a value. Over HTTP, an event takes its
+session from `-session` or, failing that, from the client's `Mcp-Session-Id`.
 
 ### trace — the consumption graph
 
@@ -86,7 +90,7 @@ Three kinds of use are distinguished:
 
 - **direct** — the credential was observed on the wire for this agent's call
 - **implicit** — the call was observed but the credential was not; the identity comes from
-  joining the call to a config wiring on the agent name
+  joining the call to the config wiring for that agent *and* that MCP server
 - **delegated** — this agent did not make the call, but caused it by delegating to the
   agent that did
 
@@ -128,15 +132,22 @@ unused_nhi         low       env:SLACK_BOT_TOKEN  codex       wired to codex but
 
 ### Credential identity is reconciled, not assumed
 
-The proxy reports a credential as `fp:291c139d9921` — a fingerprint of what was on the
-wire. The config reports it as `env:GITHUB_PAT_CODER` — the name of a variable. These are
-the same identity seen from two directions, but proving it requires evidence.
+The proxy reports a credential as `fp:291c139d9921`, a fingerprint of what was on the wire.
+The config reports `env:GITHUB_PAT_CODER`, the name of a variable. They may be one identity
+seen from two directions, but `scan` never reads the variable's value, so nothing can
+prove it. `trace` can only infer it.
 
 `trace` binds them only when exactly one observed fingerprint and exactly one config
 wiring exist for an `(agent, server)` pair. Given two of either, it refuses and leaves
 both identities standing, because a wrong binding is worse than an unresolved one. A bound
 edge is marked `reconciled` and keeps the old reference as an alias, so the output never
 hides which identity was observed and which was inferred.
+
+The binding in `results/` joins two separate runs, not one call seen twice. The proxy event
+in `captures/proxy_events.jsonl` was recorded at 18:50 UTC on 14 November; the ADK trace
+in `captures/adk_trace.json` covers 15:22–15:24 UTC the same day. That is why the direct
+`coder_agent` row and the delegated `root_agent` chain have different first-seen times,
+and why the reconciled rows are marked `inferred`.
 
 ### Delegation from ADK is inferred, and says so
 
@@ -156,23 +167,32 @@ heuristic is not a recorded fact — with concurrent sibling agents it would be 
   aggregation is commutative, which is what makes merge order free
 - `context.Context` throughout; Ctrl-C stops within 2 seconds and writes valid partial
   output, marked `partial: true`
+- Ctrl-C is tested on the real binary: `cmd/nhi-probe` interrupts a streaming `trace` and
+  a stdio `proxy` and asserts exit within 2 seconds, valid JSON marked partial, and
+  flushed proxy events (they exit in about 5ms and 2ms)
 - No goroutine leaks, verified by goleak in `internal/trace`, `internal/proxy`,
-  `internal/scan` and `internal/adapter/proxylog`
+  `internal/scan` and `internal/adapter/proxylog`. A cancelled `trace` waits for every
+  source goroutine, and file sources close their file on cancel so a read blocked on an
+  idle FIFO cannot hold shutdown
 - `go test ./... -race` passes
-- **Output is byte-identical at any worker count**, verified at 1/2/4/8/16 on 10.3 GiB of
-  files and on 10,000,000 events
+- **Output is byte-identical at any worker count**: verified for `scan` at 1/2/4/8/16
+  workers on 10.3 GiB of files, and for `trace` at 1/4/8/16 workers on 10,000,000 events.
+  `trace` output is also proven independent of event arrival order, using 50 shuffles of
+  the real captures
 
-Peak memory stays far under the 512 MB bar: 63 MiB scanning 10.3 GiB, 61 MiB tracing 10M
-events. See SCALING.md.
+Peak memory stays under the 512 MB bar in every run: 63 MiB scanning 10.3 GiB, 61 MiB
+tracing 10M events, and 119 MiB proxying 1,000 concurrent `tools/call` requests to the
+MCP reference server. That last figure was 475 MiB before the fix described in SCALING.md.
 
 ## Documents
 
 - **DOSSIER.md** — where credentials live across five agents, how they reach a call, what
   each log proves and misses, signatures for eleven providers, and nine risks with two
   reproduced in the lab
-- **SCALING.md** — throughput at 1/2/4/8/16 workers, peak memory, proxy latency, CPU and
-  heap profiles of the largest runs, and five bottlenecks found from profiles — four fixed
-  with before-and-after numbers
+- **SCALING.md** — scan throughput at 1/2/4/8/16 workers and trace throughput at 1/4/8/16,
+  peak memory, proxy latency against the official MCP reference server, CPU, heap and
+  goroutine profiles of the largest runs, and six bottlenecks found from profiles — five
+  fixed with before-and-after numbers
 - **captures/** — redacted real lab data
 - **results/** — scan and trace output over those captures
 
@@ -215,7 +235,7 @@ used for, specifically:
 loop — I set the behaviour and constraints, reviewed every diff, and ran the tests. That
 covers the three commands, the source adapters, the trace pipeline and the test suites.
 
-**Performance work.** Four bottlenecks, each found from a profile or a measurement rather
+**Performance work.** Five bottlenecks, each found from a profile or a measurement rather
 than guessed, and each verified by re-running with proven-unchanged output:
 
 - the detectors compiled their regexes per line, and the Google service-account detector
@@ -230,8 +250,12 @@ than guessed, and each verified by re-running with proven-unchanged output:
   and made it faster
 - the proxy fell back to `http.DefaultClient`, whose `MaxIdleConnsPerHost` is 2, and wrote
   one syscall per event — a tuned transport plus a 1 MiB buffered sink was 2.1×
+- that tuned transport still left `MaxConnsPerHost` unlimited, so behind a slow real MCP
+  server the proxy kept dialling: 7,271 goroutines stuck in `Transport.dial` and 475 MiB
+  peak RSS. Capping connections took it to 119 MiB. The heap profile showed nothing;
+  the goroutine profile found it
 
-**Documents.** DOSSIER.md, SCALING.md, this README and `docs/DEMO_RUNBOOK.md` were drafted
+**Documents.** DOSSIER.md, SCALING.md, this README and the demo script were drafted
 with Claude Code from my lab notes and from measurements I ran myself.
 
 **Not delegated.** The lab — the Vertex AI project, the ADK agents, the Codex install, and
