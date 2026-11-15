@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -411,5 +412,71 @@ func TestToolCallEventShapeMatchesSpec(t *testing.T) {
 		if _, ok := fields[name]; !ok {
 			t.Errorf("event JSON missing %q", name)
 		}
+	}
+}
+
+func TestEventRecordsEveryDistinctCredential(t *testing.T) {
+	argToken := "gh" + "p_argumenttoken000000000000000000000"
+	envToken := "xox" + "b-000000000001-envtoken0000"
+	line := `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"issue_write","arguments":{"token":"` + argToken + `"}}}`
+	req, ok := parseToolCall([]byte(line))
+	if !ok {
+		t.Fatal("parseToolCall() failed")
+	}
+	headers := http.Header{}
+	headers.Set("Authorization", "Bearer "+labToken)
+	headers.Set("X-Forwarded-Token", labToken)
+	opts := Options{Client: "codex", Server: "github", Env: []string{"SLACK_BOT_TOKEN=" + envToken}, Now: fixedClock()}
+
+	e := opts.toolCallEvent(req, headers)
+
+	want := []string{redact.Fingerprint(labToken), redact.Fingerprint(argToken), redact.Fingerprint(envToken)}
+	if !reflect.DeepEqual(e.NHIs, want) {
+		t.Errorf("NHIs = %v, want header, argument and env fingerprints %v", e.NHIs, want)
+	}
+	if e.NHI != want[0] {
+		t.Errorf("NHI = %q, want the header credential %q as primary", e.NHI, want[0])
+	}
+	encoded, err := event.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{labToken, argToken, envToken} {
+		if strings.Contains(string(encoded), secret) {
+			t.Errorf("serialized event contains a full credential")
+		}
+	}
+}
+
+func TestEventWithoutCredentialOmitsList(t *testing.T) {
+	req, _ := parseToolCall([]byte(toolCallLine))
+	e := baseOptions(&recorder{}).toolCallEvent(req, nil)
+	if e.NHI != "" || e.NHIs != nil {
+		t.Errorf("NHI = %q, NHIs = %v, want both empty", e.NHI, e.NHIs)
+	}
+}
+
+func TestSessionFallsBackToMCPSessionHeader(t *testing.T) {
+	req, _ := parseToolCall([]byte(toolCallLine))
+	headers := http.Header{}
+	headers.Set("Mcp-Session-Id", "mcp-abc")
+
+	tests := []struct {
+		name    string
+		flag    string
+		headers http.Header
+		want    string
+	}{
+		{name: "flag wins", flag: "session-1", headers: headers, want: "session-1"},
+		{name: "header when flag empty", flag: "", headers: headers, want: "mcp-abc"},
+		{name: "stdio has no header", flag: "", headers: nil, want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := Options{Session: tt.flag, Now: fixedClock()}.toolCallEvent(req, tt.headers)
+			if e.Session != tt.want {
+				t.Errorf("session = %q, want %q", e.Session, tt.want)
+			}
+		})
 	}
 }
