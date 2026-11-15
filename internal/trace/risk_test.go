@@ -32,7 +32,7 @@ func TestUnusedRiskReportsWiringNeverSeen(t *testing.T) {
 	wiring := &scan.Result{}
 	wiring.Add(scan.Wiring{Agent: "idle_agent", EnvVar: "UNUSED_TOKEN"})
 
-	got := unusedRisks(nil, wiring)
+	got := unusedRisks(nil, wiring, nil)
 	if len(got) != 1 || got[0].NHI != "env:UNUSED_TOKEN" || got[0].Severity != SeverityLow {
 		t.Fatalf("unusedRisks() = %+v, want one low-severity unused_nhi", got)
 	}
@@ -60,7 +60,7 @@ func TestUnusedRiskCountsReconciledAlias(t *testing.T) {
 		NHI: "fp:291c139d9921", Alias: "env:GITHUB_PAT_CODER", Reconciled: true,
 		Agent: "coder_agent", Use: UseImplicit, Calls: 1,
 	}}
-	if got := unusedRisks(edges, wiring); len(got) != 0 {
+	if got := unusedRisks(edges, wiring, nil); len(got) != 0 {
 		t.Errorf("unusedRisks() = %+v, want none: the reference was used, then reconciled to a fingerprint", got)
 	}
 }
@@ -132,5 +132,19 @@ func TestPassthroughRiskOnlyNamesAgentsNotWiredToTheCredential(t *testing.T) {
 				t.Fatalf("passthroughRisks() = %+v, want one risk naming %v", got, tt.agents)
 			}
 		})
+	}
+}
+
+func TestUnusedRiskHonoursReconciledBindingForDirectUse(t *testing.T) {
+	wiring := &scan.Result{}
+	wiring.Add(scan.Wiring{Agent: "codex", Server: "slack", EnvVar: "SLACK_BOT_TOKEN"})
+	edges := []Edge{{NHI: "fp:7c32ae926d88", Agent: "codex", Use: UseDirect, Calls: 8}}
+	bound := []binding{{env: "env:SLACK_BOT_TOKEN", fingerprint: "7c32ae926d88", agent: "codex", server: "slack"}}
+
+	if got := unusedRisks(edges, wiring, bound); len(got) != 0 {
+		t.Errorf("unusedRisks() = %+v, want none: the reference is bound to a fingerprint used directly", got)
+	}
+	if got := unusedRisks(edges, wiring, nil); len(got) != 1 {
+		t.Errorf("unusedRisks() without the binding = %+v, want one risk", got)
 	}
 }

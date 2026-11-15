@@ -42,7 +42,7 @@ func risks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
 	var out []Risk
 	out = append(out, passthroughRisks(edges, wiring, bound)...)
 	out = append(out, sharedRisks(edges)...)
-	out = append(out, unusedRisks(edges, wiring)...)
+	out = append(out, unusedRisks(edges, wiring, bound)...)
 	out = append(out, unwiredRisks(edges, wiring, bound)...)
 
 	sort.SliceStable(out, func(i, j int) bool {
@@ -98,12 +98,17 @@ func sharedRisks(edges []Edge) []Risk {
 	return out
 }
 
-func unusedRisks(edges []Edge, wiring *scan.Result) []Risk {
+func unusedRisks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
 	used := make(map[string]bool)
 	for _, e := range edges {
 		used[e.NHI] = true
 		if e.Alias != "" {
 			used[e.Alias] = true
+		}
+	}
+	for _, b := range bound {
+		if used[fingerprintPrefix+b.fingerprint] {
+			used[b.env] = true
 		}
 	}
 	var out []Risk
