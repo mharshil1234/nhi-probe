@@ -68,11 +68,11 @@ wiring but not the value. ADK's Python `StreamableHTTPConnectionParams` takes a 
 dict, and `tool_filter` limits the tools the model sees
 ([ADK MCP tools](https://adk.dev/tools-custom/mcp-tools/)). The model calls go to Vertex
 AI under **Application Default Credentials**. ADC was set with
-`gcloud auth application-default login`, so the credential is an `authorized_user`, the
-person who logged in. The project's only service account is `multi-agent-runtime`.
-**Which principal signed the Vertex AI calls is not established.** A Cloud Audit Logs
-query for `aiplatform.googleapis.com` returned no entries, and this document does not
-claim one.
+`gcloud auth application-default login`, so the credential is an `authorized_user`: the
+lab owner's personal Google account, cached in plaintext at
+`~/.config/gcloud/application_default_credentials.json`. **Cloud Audit Logs confirm that
+this account, not a service account, made the calls** (section 3). The project's only
+service account, `multi-agent-runtime`, is not what the agent runs as.
 
 ### Three more well-known agents
 
@@ -115,7 +115,7 @@ The file backend's lack of locking is an open bug
 | agent | MCP config | credential forms | own credential at rest |
 |---|---|---|---|
 | Codex CLI | `~/.codex/config.toml` (TOML) | env var *name*, forwarded names, or literal `env` | `auth.json` plaintext by default; keyring optional |
-| Google ADK | agent Python source | `os.environ` lookup into a header | ADC; user or service account |
+| Google ADK | agent Python source | `os.environ` lookup into a header | ADC user credential, plaintext JSON |
 | Claude Code | `~/.claude.json`, `.mcp.json` (JSON) | `env`, `headers`, `${VAR}` | macOS Keychain; Linux `.credentials.json` |
 | Cursor | `~/.cursor/mcp.json`, `.cursor/mcp.json` | `env`, `headers`, `${env:NAME}`, OAuth `auth` | SQLite `state.vscdb` (third-party report) |
 | Gemini CLI | `~/.gemini/settings.json` | `env`, `headers` | keychain with encrypted-file fallback |
@@ -166,7 +166,7 @@ identity.
 **Cloud identity on the agent runtime.** The Vertex AI model calls carry no
 application-held secret: the Google client libraries obtain a token from ADC. There is
 nothing to scan and no header the agent writes, so the attribution path is the
-provider's audit log.
+provider's audit log. In the lab that log names a person, not a workload (risk 10).
 
 **Tokens delegated across agent hops.** `root_agent` calls `transfer_to_agent`, and
 `coder_agent` then calls GitHub with `GITHUB_PAT_CODER`. `root_agent` never holds that
@@ -233,6 +233,21 @@ distinguishes the two GitHub PATs (`fp:979b495122b7` for Codex, `fp:a67b34875d4a
 through it, any stdio server's inherited environment, and agent topology. The agent name
 on an event is the one the operator gave it.
 
+### Google Cloud Audit Logs (Vertex AI)
+
+The Data Access audit log for `aiplatform.googleapis.com` holds 4 entries on 15 November.
+Each records principal, method and time: the method is
+`google.cloud.aiplatform.v1beta1.PredictionService.GenerateContent`, and the principal is
+the lab owner's personal account. The raw export is kept outside the repository because
+it names that account.
+
+**Proves:** which identity spent the cloud credential, and when. It is the only source
+in the lab that names the GCP principal. **Misses:** which agent. The entry names no ADK
+agent, so `root_agent` and `coder_agent` model calls are indistinguishable. It also says
+nothing about MCP or GitHub. Data Access logging must be enabled first; the earlier
+query returned nothing. These entries are not yet ingested by `trace`, and no 14 November
+entries were retrieved, so they confirm the principal for the 15 November run only.
+
 ### Why the sources must be joined
 
 The proxy knows *which credential*; the session log and the trace know *which agent* and
@@ -278,24 +293,16 @@ Caveats on the table:
 - **Nothing calls these endpoints.** Automatic verification would make the scanner an
   oracle for stolen keys.
 
-**Precision, measured.** Over 10.3 GiB of real input (5,272 MB of cloned public
-repositories plus this machine's module cache, `/usr/share` and `/usr/include`), the first
-patterns had a **50% false-positive rate**. Both kinds of false positive were
-left-unanchored matches:
-
-- `sk-` inside concatenated language names in `golang.org/x/text`
-  ("Ottomaan**sk-T**urks…")
-- `AIza` mid-way through a base64 blob in a Grafana SQL dump
-
-With the left-boundary check, the same corpus yields 5 findings, all genuine: `gosec`'s
-deliberate fixtures and AWS's documented placeholder key.
-`TestMatchRejectsWordInteriorMatches` pins the strings.
+**Precision, measured.** Over 10.3 GiB of real input, the first patterns had a **50%
+false-positive rate**, all from matches beginning mid-word. With the left-boundary check,
+the same corpus yields 5 findings, all genuine. SCALING.md (bottleneck 2) has the strings
+and numbers, and `TestMatchRejectsWordInteriorMatches` pins them.
 
 ---
 
 ## 5. Risks
 
-Severity is judged on blast radius and detectability. Four of the nine are reproduced in
+Severity is judged on blast radius and detectability. Five of the ten are reproduced in
 the lab.
 
 **1. Token passthrough across a delegation hop: high. REPRODUCED.** An agent that holds no
@@ -336,17 +343,14 @@ its token as a literal `env` value in `~/.codex/config.toml`: in `captures/` it 
 field that could hold an indirection, and none requires the indirection. The secret
 inherits the file's lifetime and distribution: dotfile repos, images, backups.
 
-**5. Credential observed in use but absent from every config: high.** A fingerprint on the
-wire that no scanned config explains means the inventory is wrong: either an undiscovered
-config path or a runtime-injected credential. `env_vars` passthrough makes this easy,
-since it forwards whatever the shell exported. The rule (`unwired_nhi`) is guarded so
-that it does not fire when scan holds no fingerprinted wirings at all; without that
-guard, it flagged every proxy event.
+**5. Credential observed in use but absent from every config: high.** The inventory is
+wrong: either a config path was missed or the credential was injected at runtime, which
+`env_vars` passthrough makes easy. The rule (`unwired_nhi`) does not fire when scan holds
+no fingerprinted wirings; without that guard it flagged every proxy event.
 
 **6. One credential shared by three or more agents: medium.** This destroys attribution
-rather than access. The provider's audit log names one identity for every agent behind
-it, and rotating the credential breaks all of them at once. The lab uses two PATs, so the
-rule (`shared_nhi`) does not fire.
+rather than access: the audit log names one identity for all of them, and rotation breaks
+them all at once. The lab's two separate PATs keep `shared_nhi` from firing.
 
 **7. Over-broad tool allowlist on a credentialed server: medium.** `coder_agent`'s
 `tool_filter` admits five GitHub tools, including `issue_write`. Omitting the filter
@@ -364,6 +368,20 @@ becomes a plaintext one, in a directory nobody audits, by the agent working as d
 risk above, because each is bounded by how long a leaked credential stays valid. OAuth is
 the mitigation, at the cost of a stable identity across sessions (section 2).
 
+**10. Agent running on a person's credential: high. REPRODUCED.** The ADK agents call
+Vertex AI as the lab owner's personal Google account, through user ADC. The audit log
+confirms it: 4 `GenerateContent` entries on 15 November name that account, and none name
+the service account. It is high for three reasons:
+
+- The agent inherits everything the person can do in every project, not one role.
+- The refresh token sits in a plaintext JSON file and does not expire on its own.
+- The audit trail attributes the agent's actions to a human, so the two cannot be told
+  apart afterwards.
+
+The fix is to run the agent as a dedicated service account with only
+`roles/aiplatform.user`, through attached credentials or impersonation rather than a
+downloaded key.
+
 ---
 
 ## Known limitations
@@ -379,8 +397,9 @@ the mitigation, at the cost of a stable identity across sessions (section 2).
 - **No Cloud Trace export of the 15 November ADK run is confirmed.** The delegation chain
   comes from the 14 November trace, so it cannot be joined to the 15 November proxy
   events on JSON-RPC id.
-- **The Vertex AI principal is not established**: the audit-log query returned no
-  entries (section 1).
+- **Cloud audit evidence is outside the graph.** The Vertex AI principal is confirmed from
+  the audit log for 15 November, but `trace` does not ingest that log, so no edge in
+  `results/` carries the GCP identity (section 3).
 - **`.git` is not scanned**, so a secret deleted from the working tree but still in
   history is missed. History-walking scanners exist for exactly this. Of the 5,272 MB
   clone corpus, 1,122 MB was `.git`.
