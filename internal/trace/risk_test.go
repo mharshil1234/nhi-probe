@@ -1,6 +1,7 @@
 package trace
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/mharshil1234/nhi-probe/internal/scan"
@@ -81,5 +82,55 @@ func TestUnwiredRisksHonoursReconciledBinding(t *testing.T) {
 	}
 	if got := unwiredRisks(edges, wiring, nil); len(got) != 1 {
 		t.Errorf("unwiredRisks() without the binding = %+v, want one risk", got)
+	}
+}
+
+func TestPassthroughRiskOnlyNamesAgentsNotWiredToTheCredential(t *testing.T) {
+	wiring := &scan.Result{}
+	wiring.Add(scan.Wiring{Agent: "coder_agent", Server: "github", EnvVar: "GITHUB_PAT_CODER"})
+	wiring.Add(scan.Wiring{Agent: "lead_agent", Server: "github", EnvVar: "GITHUB_PAT_CODER"})
+
+	tests := []struct {
+		name   string
+		edges  []Edge
+		agents []string
+	}{
+		{
+			name: "unwired supervisor is flagged",
+			edges: []Edge{
+				{NHI: "env:GITHUB_PAT_CODER", Agent: "coder_agent", Use: UseImplicit, Calls: 1},
+				{NHI: "env:GITHUB_PAT_CODER", Agent: "root_agent", Use: UseDelegated, Calls: 1},
+			},
+			agents: []string{"root_agent"},
+		},
+		{
+			name: "wired supervisor is not",
+			edges: []Edge{
+				{NHI: "env:GITHUB_PAT_CODER", Agent: "coder_agent", Use: UseImplicit, Calls: 1},
+				{NHI: "env:GITHUB_PAT_CODER", Agent: "lead_agent", Use: UseDelegated, Calls: 1},
+			},
+		},
+		{
+			name: "mixed chain names only the unwired hop",
+			edges: []Edge{
+				{NHI: "env:GITHUB_PAT_CODER", Agent: "lead_agent", Use: UseDelegated, Calls: 1},
+				{NHI: "env:GITHUB_PAT_CODER", Agent: "root_agent", Use: UseDelegated, Calls: 1},
+			},
+			agents: []string{"root_agent"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := passthroughRisks(tt.edges, wiring, nil)
+			if tt.agents == nil {
+				if len(got) != 0 {
+					t.Fatalf("passthroughRisks() = %+v, want none", got)
+				}
+				return
+			}
+			if len(got) != 1 || !reflect.DeepEqual(got[0].Agents, tt.agents) {
+				t.Fatalf("passthroughRisks() = %+v, want one risk naming %v", got, tt.agents)
+			}
+		})
 	}
 }

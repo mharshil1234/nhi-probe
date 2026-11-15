@@ -40,7 +40,7 @@ type Risk struct {
 
 func risks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
 	var out []Risk
-	out = append(out, passthroughRisks(edges)...)
+	out = append(out, passthroughRisks(edges, wiring, bound)...)
 	out = append(out, sharedRisks(edges)...)
 	out = append(out, unusedRisks(edges, wiring)...)
 	out = append(out, unwiredRisks(edges, wiring, bound)...)
@@ -54,10 +54,11 @@ func risks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
 	return out
 }
 
-func passthroughRisks(edges []Edge) []Risk {
+func passthroughRisks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
+	wired, _ := wiredAgents(wiring, bound)
 	byNHI := make(map[string][]string)
 	for _, e := range edges {
-		if e.Use == UseDelegated {
+		if e.Use == UseDelegated && !wired[e.NHI][e.Agent] {
 			byNHI[e.NHI] = append(byNHI[e.NHI], e.Agent)
 		}
 	}
@@ -125,7 +126,7 @@ func unusedRisks(edges []Edge, wiring *scan.Result) []Risk {
 	return out
 }
 
-func unwiredRisks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
+func wiredAgents(wiring *scan.Result, bound []binding) (map[string]map[string]bool, bool) {
 	wired := make(map[string]map[string]bool)
 	fingerprinted := false
 	for _, w := range wiring.Wirings {
@@ -154,7 +155,11 @@ func unwiredRisks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
 			wired[nhi][agent] = true
 		}
 	}
+	return wired, fingerprinted
+}
 
+func unwiredRisks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
+	wired, fingerprinted := wiredAgents(wiring, bound)
 	var out []Risk
 	seen := make(map[string]bool)
 	for _, e := range edges {
