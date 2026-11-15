@@ -84,13 +84,21 @@ func runScan(ctx context.Context, args []string) error {
 		}
 	}
 
+	partial := ctx.Err() != nil
 	if *asJSON {
 		encoder := json.NewEncoder(os.Stdout)
 		encoder.SetIndent("", "  ")
-		return encoder.Encode(struct {
+		if err := encoder.Encode(struct {
 			Wirings []scan.Wiring `json:"wirings"`
 			Secrets []scan.Secret `json:"secrets"`
-		}{Wirings: result.Wirings, Secrets: secrets})
+			Partial bool          `json:"partial"`
+		}{Wirings: result.Wirings, Secrets: secrets, Partial: partial}); err != nil {
+			return fmt.Errorf("encode scan result: %w", err)
+		}
+		if partial {
+			fmt.Fprintln(os.Stderr, "interrupted: output above is partial but valid")
+		}
+		return nil
 	}
 
 	writer := tabwriter.NewWriter(os.Stdout, 0, 8, 2, ' ', 0)
@@ -120,5 +128,8 @@ func runScan(ctx context.Context, args []string) error {
 
 	fmt.Fprintf(os.Stderr, "\n%d wiring(s), %d plaintext secret(s), %d distinct fingerprint(s)\n",
 		len(result.Wirings), len(secrets), len(result.Fingerprints()))
+	if partial {
+		fmt.Fprintln(os.Stderr, "interrupted: output above is partial but valid")
+	}
 	return nil
 }

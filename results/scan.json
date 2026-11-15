@@ -59,5 +59,6 @@
       "ConfigPath": "captures/codex_config.toml"
     }
   ],
-  "secrets": null
+  "secrets": null,
+  "partial": false
 }
