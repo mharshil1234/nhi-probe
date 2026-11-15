@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+
+	"github.com/mharshil1234/nhi-probe/internal/redact"
 )
 
 const (
@@ -191,5 +194,44 @@ func TestRepositoryContainsNoPlaintextSecrets(t *testing.T) {
 	}
 	for _, secret := range got {
 		t.Errorf("plaintext %s secret %s at %s: build test credentials with internal/testsecret instead of writing a literal", secret.Provider, secret.Masked, secret.Path)
+	}
+}
+
+func TestWalkDedupeKeepsSmallestPathRegardlessOfWorkers(t *testing.T) {
+	files := map[string]string{
+		"z/last.env":   "TOKEN=" + fakeGitHubPAT + "\n",
+		"a/first.env":  "TOKEN=" + fakeGitHubPAT + "\n",
+		"m/middle.env": "TOKEN=" + fakeGitHubPAT + "\n",
+		"other.tf":     "key = \"" + fakeAWSKey + "\"\n",
+	}
+	root := tree(t, files)
+
+	var baseline []Secret
+	for attempt := 0; attempt < 5; attempt++ {
+		for _, workers := range []int{1, 2, 4, 8, 16} {
+			got, _, err := NewWalker(workers).Walk(context.Background(), root)
+			if err != nil {
+				t.Fatalf("Walk() error = %v", err)
+			}
+			if baseline == nil {
+				baseline = got
+				continue
+			}
+			if !reflect.DeepEqual(got, baseline) {
+				t.Fatalf("workers=%d attempt=%d returned %+v, want %+v", workers, attempt, got, baseline)
+			}
+		}
+	}
+
+	if len(baseline) != 2 {
+		t.Fatalf("secrets = %d, want 2", len(baseline))
+	}
+	for _, s := range baseline {
+		if s.Fingerprint != redact.Fingerprint(fakeGitHubPAT) {
+			continue
+		}
+		if !strings.HasSuffix(s.Path, filepath.Join("a", "first.env")) {
+			t.Errorf("deduped path = %q, want the lexicographically smallest (a/first.env)", s.Path)
+		}
 	}
 }

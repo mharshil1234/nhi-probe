@@ -199,20 +199,29 @@ func isBinary(head []byte) bool {
 }
 
 func dedupe(in []Secret) []Secret {
-	seen := make(map[string]bool, len(in))
-	out := make([]Secret, 0, len(in))
+	best := make(map[string]Secret, len(in))
 	for _, s := range in {
-		if seen[s.Fingerprint] {
-			continue
+		existing, ok := best[s.Fingerprint]
+		if !ok || earlier(s, existing) {
+			best[s.Fingerprint] = s
 		}
-		seen[s.Fingerprint] = true
+	}
+	out := make([]Secret, 0, len(best))
+	for _, s := range best {
 		out = append(out, s)
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Fingerprint != out[j].Fingerprint {
 			return out[i].Fingerprint < out[j].Fingerprint
 		}
-		return out[i].Path < out[j].Path
+		return earlier(out[i], out[j])
 	})
 	return out
+}
+
+func earlier(a, b Secret) bool {
+	if a.Path != b.Path {
+		return a.Path < b.Path
+	}
+	return a.Line < b.Line
 }
