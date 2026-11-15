@@ -4,22 +4,26 @@ Every claim is backed by a source link or by redacted evidence from the lab in `
 and `results/`. No full secret appears in this repository: credentials are written as a
 12-hex SHA-256 fingerprint plus a first-4/last-4 mask.
 
-**The lab.** Two real agents, four lab credentials, one agent-to-agent hop. The proxy
-captures from 15 November show four distinct fingerprints, one per credential, so the
-two GitHub PATs are proven to be different tokens. The evidence spans three days:
+**The lab.** Two real agents, four lab credentials, and agent-to-agent hand-offs across
+three sub-agents. The proxy captures show four distinct fingerprints, one per credential,
+so the two GitHub PATs are proven to be different tokens. The evidence spans three days:
 
 - Codex session log: 12 November
-- ADK Cloud Trace export: 14 November
-- proxy captures of both agents: 15 November
+- ADK Cloud Trace exports: 14 November, and five runs on 15 November
+- proxy captures of both agents: 15 November. For the five 15 November ADK runs, the
+  proxy events and the trace spans record the same calls.
 
 - **Codex CLI** on this machine, wired to three MCP servers, one per Codex attachment
   mechanism:
   - GitHub, remote over Streamable HTTP, `GITHUB_PERSONAL_ACCESS_TOKEN`
   - Notion, stdio, with a literal `NOTION_TOKEN`
   - Slack, stdio, forwarding `SLACK_BOT_TOKEN`
-- **Google ADK** with Gemini on Vertex AI: a `root_agent` that hands off to a
-  `coder_agent`. The `coder_agent` calls the same GitHub MCP server with a separate PAT,
-  `GITHUB_PAT_CODER`.
+- **Google ADK** with Gemini on Vertex AI: a `root_agent` that hands off to three
+  sub-agents:
+  - `coder_agent`: GitHub over Streamable HTTP, with its own PAT, `GITHUB_PAT_CODER`
+  - `notion_agent` and `slack_agent`: the same stdio servers Codex uses, launched through
+    the nhi-probe stdio proxy, with `NOTION_TOKEN` and `SLACK_BOT_TOKEN` passed in the
+    child's environment
 
 ---
 
@@ -87,28 +91,22 @@ Sources: [MCP](https://docs.claude.com/en/docs/claude-code/mcp),
 [authentication](https://code.claude.com/docs/en/authentication),
 [the .claude directory](https://code.claude.com/docs/en/claude-directory).
 
-**Cursor.** `~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (project, which wins on a
-name collision). stdio servers take an `env` map; remote servers take `url` and `headers`.
-`${env:NAME}` interpolation works in `command`, `args`, `env`, `url`, `headers` and OAuth
-`auth` values ([Cursor MCP docs](https://cursor.com/docs/mcp)). Cursor documents nowhere
-where its own session and MCP OAuth tokens are kept. Its forum and third-party research
-place them in the SQLite store
-`User/globalStorage/state.vscdb`, not in the OS keychain
-([Cursor forum](https://forum.cursor.com/t/delete-oauth-tokens-when-an-mcp-is-uninstalled/120000),
-[LayerX via VPN Central](https://vpncentral.com/?p=249476)). That claim is unverified
-here.
+**Cursor.** `~/.cursor/mcp.json` or `.cursor/mcp.json` (project wins). stdio servers take
+`env`, remote servers `url` and `headers`, all with `${env:NAME}` interpolation
+([Cursor MCP docs](https://cursor.com/docs/mcp)). Where Cursor keeps its own and MCP OAuth
+tokens is undocumented; its forum and third-party research place them in SQLite
+`User/globalStorage/state.vscdb`, not the keychain
+([forum](https://forum.cursor.com/t/delete-oauth-tokens-when-an-mcp-is-uninstalled/120000),
+[LayerX via VPN Central](https://vpncentral.com/?p=249476)). Unverified here.
 
-**Gemini CLI.** `~/.gemini/settings.json` or `.gemini/settings.json`, under
-`mcpServers`. stdio servers take `command`, `args`, `env`; HTTP servers take `httpUrl` or
-`url` plus `headers`. The documented example puts the credential in a header value,
-`"Authorization": "Bearer $GITHUB_MCP_PAT"`. `includeTools`/`excludeTools` and
-`mcp.allowed` restrict tools and servers
+**Gemini CLI.** `~/.gemini/settings.json` or `.gemini/settings.json`, under `mcpServers`:
+stdio servers take `env`, HTTP servers `httpUrl` or `url` plus `headers`, and the
+documented example puts the credential in a header, `"Bearer $GITHUB_MCP_PAT"`.
+`includeTools`/`excludeTools` and `mcp.allowed` restrict tools and servers
 ([MCP server docs](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md)).
-MCP OAuth tokens go through a keychain token store that falls back to a file
-(`KeychainTokenStorage` is exported from `packages/core`,
-[index.ts](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/index.ts)).
-The file backend's lack of locking is an open bug
-([#29054](https://github.com/google-gemini/gemini-cli/issues/29054)).
+MCP OAuth tokens use a keychain store with a file fallback
+([index.ts](https://github.com/google-gemini/gemini-cli/blob/main/packages/core/index.ts)),
+whose lack of locking is an open bug ([#29054](https://github.com/google-gemini/gemini-cli/issues/29054)).
 
 ### Summary
 
@@ -149,15 +147,15 @@ a classic `repo` + `admin:org` token read identically by name.
 
 ## 2. How credentials reach a call
 
-**MCP server env at launch (stdio).** The client spawns the server and passes the
-credential in the child's environment. It never appears in the protocol, so a proxy on the
-stdio stream sees `tools/call` frames with no credential in them. That is Notion and
-Slack in the lab; it is also the `env` maps of Claude Code, Cursor and Gemini CLI.
+**MCP server env at launch (stdio).** The client spawns the server with the credential in
+the child's environment, so it never appears in the protocol. That is Notion and Slack in
+the lab, and the `env` maps of Claude Code, Cursor and Gemini CLI. A proxy reading only the
+stream would see no credential. In the lab the proxy *is* the launched process, so
+`-include-env` fingerprints the environment it was handed.
 
 **Headers on remote MCP (Streamable HTTP).** The credential is an `Authorization: Bearer`
-header on every request: ADK builds it explicitly, and Codex derives it from
-`bearer_token_env_var`. This is the only path on which the credential is observable in
-transit, so it is the only one where stage 4 is reachable without touching the host.
+header on every request, built explicitly by ADK and derived by Codex from
+`bearer_token_env_var`. It is the only path where the credential is visible in transit.
 
 **OAuth from the MCP auth flow.** The client stores a minted, short-lived token (the
 keychain stores above). A fingerprint then identifies one token's lifetime, not a stable
@@ -172,7 +170,9 @@ provider's audit log. In the lab that log names a person, not a workload (risk 1
 `coder_agent` then calls GitHub with `GITHUB_PAT_CODER`. `root_agent` never holds that
 credential, but it caused the call. The path
 `root_agent > coder_agent > mcp:github/issue_write` in `results/trace.txt` is the answer
-the tool exists to give.
+the tool exists to give. Hand-offs also chain sideways: ADK keeps the last agent that
+received a transfer active for the session, so on 15 November the Slack calls were
+reached through `root_agent > coder_agent > notion_agent > slack_agent`.
 
 ---
 
@@ -212,9 +212,11 @@ comes from `gcp.vertex.agent.invocation_id`, then `gen_ai.conversation.id`, then
 1. **The target of `transfer_to_agent`.** The span records that a transfer happened, not
    to whom. Delegation is therefore *inferred*. For each later `invoke_agent`, the tool
    takes the earlier `invoke_agent` that has a `transfer_to_agent` child ending before
-   this one starts. Such edges are marked `inferred` and sourced `adk-trace-inferred`. In
-   the lab sample the transfer ends 13ms before `coder_agent` starts. That is n=1, and
-   with concurrent siblings the rule would be ambiguous.
+   this one starts. Such edges are marked `inferred` and sourced `adk-trace-inferred`.
+   Across the four hand-offs in the lab traces, the transfer ends 5–13 ms before the next
+   agent starts. That is n=4, and with concurrent siblings the rule would be ambiguous.
+   The chains it builds are session-level: they say how control reached an agent in this
+   conversation, not which agent typed which message.
 2. **The MCP endpoint and the credential.** `server.address` is `127.0.0.1:8000`, the
    local ADK web server, and the MCP spans carry no address and no credential label.
 
@@ -222,10 +224,10 @@ comes from `gcp.vertex.agent.invocation_id`, then `gen_ai.conversation.id`, then
 
 `nhi-probe proxy` emits one event per `tools/call`. It is the only source that sees a
 credential, recording the fingerprint of every one it finds in headers, arguments and
-(opt-in) the environment. Evidence: `captures/proxy_adk.jsonl` and
-`captures/proxy_codex_{github,notion,slack}.jsonl`. These record 13 `tools/call` events on
-15 November: 2 from `coder_agent` against GitHub, and 11 from Codex across all three
-servers, including two Slack `slack_post_message` writes.
+(opt-in) the environment. Evidence: `captures/proxy_adk*.jsonl` and
+`captures/proxy_codex_*.jsonl`. These hold 25 `tools/call` events on 15 November: 14 from
+the three ADK sub-agents and 11 from Codex, across all three servers, including three
+Slack `slack_post_message` writes.
 
 **Proves:** stage 4, i.e. *which distinct secret*. It is the only source in the lab that
 distinguishes the two GitHub PATs (`fp:979b495122b7` for Codex, `fp:a67b34875d4a` for
@@ -256,10 +258,12 @@ config reports `env:GITHUB_PAT_CODER`. `trace` **reconciles** the two only when 
 one fingerprint and exactly one wiring exist for an (agent, server) pair. Given two of
 either, it refuses, because a wrong binding is worse than none.
 
-In the lab, the fingerprints come from 15 November and the delegation chain from the
-14 November trace. The `root_agent` row therefore carries `fp:a67b34875d4a` by
-inference across days and is labelled `inferred`. It is correct only if the same PAT
-was exported on both days.
+In the lab, the binding holds for Codex's GitHub PAT, Notion and Slack. It **refuses** for
+`env:GITHUB_PAT_CODER`, because `coder_agent` presented two fingerprints to GitHub: its
+own PAT until 09:35, then Codex's from 09:53 (risk 5). The 12 and 14 November rows take
+their fingerprints from 15 November by inference and are labelled `inferred`. The
+15 November ADK rows need no such inference: each call there is seen by both the trace
+and the proxy.
 
 ---
 
@@ -302,23 +306,24 @@ and numbers, and `TestMatchRejectsWordInteriorMatches` pins them.
 
 ## 5. Risks
 
-Severity is judged on blast radius and detectability. Five of the ten are reproduced in
+Severity is judged on blast radius and detectability. Six of the ten are reproduced in
 the lab.
 
 **1. Token passthrough across a delegation hop: high. REPRODUCED.** An agent that holds no
 credential causes another agent's credential to be spent. From `results/trace.txt`:
 
 ```
-token_passthrough  high  fp:a67b34875d4a  root_agent  credential reached through 1 delegating agent(s) that are not wired to it
+token_passthrough  high  env:GITHUB_PAT_CODER  root_agent                           credential reached through 1 delegating agent(s) that are not wired to it
+token_passthrough  high  fp:383105a92102       coder_agent,root_agent               credential reached through 2 delegating agent(s) that are not wired to it
+token_passthrough  high  fp:7c32ae926d88       coder_agent,notion_agent,root_agent  credential reached through 3 delegating agent(s) that are not wired to it
 ```
 
-Auditing which process reads which variable shows only `coder_agent`, but the effective
-privilege boundary is `root_agent`, the agent facing untrusted input. A prompt injected
-into `root_agent` reaches GitHub through a credential it cannot read. The rule fires only
-for delegating agents that are not themselves wired to the credential.
+A process audit shows only the wired agent, but the effective privilege boundary is
+`root_agent`, which faces untrusted input: a prompt injected there reaches GitHub, Notion
+and Slack through credentials it cannot read. Wired delegators are not flagged.
 
-**2. Credential wired but never used: low. REPRODUCED.** From `results/trace.logs-only.txt`,
-which is the lab seen through its logs alone, without the proxy:
+**2. Credential wired but never used: low. REPRODUCED.** From
+`results/trace.codex-nov12-only.txt`, Codex's 12 November session log on its own:
 
 ```
 unused_nhi  low  env:NOTION_TOKEN     codex  wired to codex but never observed in use
@@ -326,31 +331,39 @@ unused_nhi  low  env:SLACK_BOT_TOKEN  codex  wired to codex but never observed i
 ```
 
 It is the cheapest true positive in credential hygiene and is safe to remediate. The lab
-also reproduced its main weakness. Adding the 15 November proxy captures shows both
-credentials in use: Notion once, Slack eight times. The rule then rightly clears them in
-`results/trace.txt`. Absence of use is only absence in the observed window.
+also reproduced its main weakness: the 15 November captures show both credentials in use,
+by Codex and by ADK, and the rule rightly clears them in `results/trace.txt`. Absence of
+use is only absence in the observed window.
 
 **3. Credential in shell history: high. REPRODUCED.** Exporting a GitHub token on the
 command line during lab setup wrote it to `~/.local/share/fish/fish_history`. That file
-is plaintext, outside every agent's config, and no config scanner looks there. The token
-was revoked and the history cleaned. The env-var indirection every agent recommends moves
-the secret from the config to the shell, and the shell persists it.
+is plaintext and outside every config a scanner reads. The token was revoked and the
+history cleaned. The env-var indirection every agent recommends moves the secret into the
+shell, and the shell persists it.
 
 **4. Literal secret in a plaintext config: high. REPRODUCED.** Codex's Notion server held
 its token as a literal `env` value in `~/.codex/config.toml`: in `captures/` it appears as
 `NOTION_TOKEN = "<redacted>"`. It has since been moved to `env_vars`
-(`results/scan.live.txt`). All five agents in section 1 permit this in the same
-field that could hold an indirection, and none requires the indirection. The secret
-inherits the file's lifetime and distribution: dotfile repos, images, backups.
+(`results/scan.live.txt`). All five agents in section 1 allow it, and none requires the
+indirection. The secret then travels with the file: dotfile repos, images, backups.
 
-**5. Credential observed in use but absent from every config: high.** The inventory is
-wrong: either a config path was missed or the credential was injected at runtime, which
-`env_vars` passthrough makes easy. The rule (`unwired_nhi`) does not fire when scan holds
-no fingerprinted wirings; without that guard it flagged every proxy event.
+**5. Credential used by an agent not wired to it: high. REPRODUCED.** From
+`results/trace.txt`:
+
+```
+unwired_nhi  high  fp:979b495122b7  coder_agent  coder_agent used a credential it is not wired to
+```
+
+From 09:53 on 15 November, ADK's `coder_agent` presented Codex's PAT instead of its own.
+Its config still names `GITHUB_PAT_CODER`, so only the fingerprint on the wire shows the
+swap. The rule checks a fingerprint only after it has been bound to a wired variable; it
+cannot judge an unbound fingerprint against env-only wirings.
 
 **6. One credential shared by three or more agents: medium.** This destroys attribution
 rather than access: the audit log names one identity for all of them, and rotation breaks
-them all at once. The lab's two separate PATs keep `shared_nhi` from firing.
+them all at once. Only agents that present the credential count; delegators are covered by
+risk 1. In the lab, Notion, Slack and Codex's PAT are each presented by two agents, so
+`shared_nhi` does not fire.
 
 **7. Over-broad tool allowlist on a credentialed server: medium.** `coder_agent`'s
 `tool_filter` admits five GitHub tools, including `issue_write`. Omitting the filter
@@ -361,25 +374,20 @@ are the controls; all default to open.
 **8. Credential captured into an agent transcript: high.** Claude Code documents that a
 credential a tool reads or prints is written to `projects/<project>/<session>.jsonl`, and
 that these files are not encrypted at rest
-([source](https://code.claude.com/docs/en/claude-directory)). A correctly stored secret
-becomes a plaintext one, in a directory nobody audits, by the agent working as designed.
+([source](https://code.claude.com/docs/en/claude-directory)): the agent, working as
+designed, turns a correctly stored secret into a plaintext one nobody audits.
 
-**9. Long-lived PAT where a short-lived token would serve: medium.** It multiplies every
-risk above, because each is bounded by how long a leaked credential stays valid. OAuth is
-the mitigation, at the cost of a stable identity across sessions (section 2).
+**9. Long-lived PAT where a short-lived token would serve: medium.** Every risk above is
+bounded by how long a leaked credential stays valid. OAuth mitigates it, at the cost of a
+stable identity (section 2).
 
 **10. Agent running on a person's credential: high. REPRODUCED.** The ADK agents call
 Vertex AI as the lab owner's personal Google account, through user ADC. The audit log
 confirms it: 4 `GenerateContent` entries on 15 November name that account, and none name
-the service account. It is high for three reasons:
-
-- The agent inherits everything the person can do in every project, not one role.
-- The refresh token sits in a plaintext JSON file and does not expire on its own.
-- The audit trail attributes the agent's actions to a human, so the two cannot be told
-  apart afterwards.
-
-The fix is to run the agent as a dedicated service account with only
-`roles/aiplatform.user`, through attached credentials or impersonation rather than a
+the service account. It is high because the agent inherits everything the person can
+do, the refresh token sits in a plaintext JSON file without expiry, and the audit trail
+cannot tell the agent from the human. The fix is a dedicated service account with only
+`roles/aiplatform.user`, through attached credentials or impersonation, never a
 downloaded key.
 
 ---
@@ -392,11 +400,9 @@ downloaded key.
   plus an observed call.
 - **The proxy sees only what is routed through it**, never a stdio server's inherited
   environment.
-- **Reconciled identities in `results/` reach across days**: fingerprints from 15
-  November are bound to rows from the 12 and 14 November logs (section 3).
-- **No Cloud Trace export of the 15 November ADK run is confirmed.** The delegation chain
-  comes from the 14 November trace, so it cannot be joined to the 15 November proxy
-  events on JSON-RPC id.
+- **Reconciled identities reach across days** for the 12 and 14 November rows (section 3).
+- **Trace spans and proxy events are joined by agent and tool, not by call.** Both carry
+  the JSON-RPC id, but `trace` does not yet match on it.
 - **Cloud audit evidence is outside the graph.** The Vertex AI principal is confirmed from
   the audit log for 15 November, but `trace` does not ingest that log, so no edge in
   `results/` carries the GCP identity (section 3).
