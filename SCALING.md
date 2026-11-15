@@ -1,50 +1,51 @@
 # Scaling
 
-All load comes from real sources: cloned public repositories and this machine's own
-files for `scan`, a real local MCP server for `proxy`, and two real lab captures (one
-Codex CLI rollout, one ADK Cloud Trace, the ones that existed when the scale runs were
-made) replayed with rewritten session ids for `trace`. Hardware: 18 logical CPUs, 15 GiB RAM, NVMe, Linux 7.1.3.
+**In short:** all three commands stay far under the 512 MB memory limit at full scale.
+Profiling found six bottlenecks; five are fixed, with before-and-after numbers below.
 
-Every number below was produced by the committed code. `peak RSS` is `VmHWM` read
-from `/proc/self/status` at the end of the run, so it is the true high-water mark of
-the process, not a sampled heap figure.
+| command | load | peak memory |
+|---|---|---|
+| `scan` | 10.3 GiB of files (5,272 MB of cloned repos plus this machine) | 63 MiB |
+| `proxy` | 1,000 concurrent `tools/call` requests to a real MCP server | 119 MiB |
+| `trace` | 10,000,000 replayed events | 61 MiB |
+
+**Where the load comes from.** All of it is real:
+
+- `scan`: cloned public repos plus this machine's own files
+- `proxy`: the official MCP reference server, running locally
+- `trace`: two real lab captures (one Codex log and one ADK trace, the ones that existed
+  when these runs were made), copied with new session ids up to 10M events
+
+**Machine:** 18 logical CPUs, 15 GiB RAM, NVMe, Linux 7.1.3.
+
+**How memory is measured.** "Peak RSS" is `VmHWM` from `/proc/self/status`, read at the
+end of the run. It is the highest memory the process ever used, not a sample.
 
 ## scan
 
-Corpus: **5,272 MB of cloned public repositories** — linux, tensorflow, elasticsearch,
-kubernetes, grafana, go, moby, prometheus, terraform and ansible, cloned with
-`--depth 1 --single-branch --no-tags` — plus this machine's Go module cache,
-`/usr/share` and `/usr/include`.
+**Input:** 5,272 MB of cloned repos (linux, tensorflow, elasticsearch, kubernetes,
+grafana, go, moby, prometheus, terraform, ansible; shallow clones), plus this machine's
+Go module cache, `/usr/share` and `/usr/include`. 10.3 GiB in total.
 
-Of the clone corpus, 1,122 MB is `.git`, which the walker skips, so about 4.1 GB of the
-clones reaches the walker. That skip is a deliberate limitation rather than an optimization,
-and it is recorded as one in DOSSIER.md: a credential that was committed and later
-deleted from the working tree still lives in git objects, which is why history-walking
-scanners like gitleaks and trufflehog find secrets that nhi-probe does not.
+The walker visited **651,878 files** and scanned **522,903** of them: **4.42 GiB of
+text**. The rest is `.git` folders (1,122 MB, skipped on purpose; see DOSSIER known
+limitations), binaries, images and other skipped file types. Speeds are given against the
+4.42 GiB actually scanned.
 
-The clones live on tmpfs and the machine directories on NVMe, so the run spans both.
-These figures therefore measure CPU and memory-bandwidth throughput more than cold disk
-I/O; a first pass against cold NVMe would be slower.
+The repos were on tmpfs (RAM) and the machine's files on NVMe, so these numbers measure
+CPU speed more than disk speed.
 
-Walked **651,878 files** across the four roots and scanned **522,903** of them,
-totalling **4.42 GiB of text**. The gap between 10.3 GiB of input and 4.42 GiB scanned is
-`.git` (1,122 MB), binaries, and skipped extensions — a large share of `/usr/share` is
-icons, images and locale data. Throughput below is quoted against scanned text, which is
-the honest denominator for the detector work.
-
-| workers | wall | files/s | MB/s of scanned text | speedup | peak RSS |
-|--------:|-----:|--------:|---------------------:|--------:|---------:|
+| workers | time | files/s | MB/s scanned | speedup | peak RSS |
+|--------:|-----:|--------:|-------------:|--------:|---------:|
 | 1  |  1m 48.4s | 4,825 |  41.8 | 1.00x | 21 MiB |
 | 2  |  1m 15.0s | 6,973 |  60.4 | 1.45x | 24 MiB |
 | 4  |  1m 01.3s | 8,525 |  73.8 | 1.77x | 27 MiB |
 | 8  |     53.5s | 9,772 |  84.6 | 2.03x | 29 MiB |
 | 16 |     41.4s | 12,631 | 109.3 | 2.62x | 63 MiB |
 
-Output is byte-identical at 2, 4, 8 and 16 workers against the 1-worker run, and all five
-passes walked exactly the same 651,878 files.
+All five runs walked the same 651,878 files and produced byte-identical output.
 
-Scaling is 2.62x across a 16x worker increase. The CPU profile of the 16-worker run
-(`-cpuprofile`) shows why that is the right answer rather than a disappointing one:
+**Why 16 workers is only 2.62× faster.** The CPU profile of the 16-worker run:
 
 ```
 detect.(*Registry).Match      60.84% cum
@@ -53,89 +54,66 @@ internal/stringslite.Index    15.53% cum
 syscall.Syscall6               4.47% cum
 ```
 
-The run is bound in regex matching, not in I/O or coordination — `Syscall6` is 4.47%. The
-15.53% in `stringslite.Index` is the literal-prefix scan doing its job, jumping between
-candidate positions instead of running the NFA at every offset, which is exactly what
-bottleneck 2 below was about preserving. What remains is irreducible detector work across
-522,903 files, and at 16 workers the machine has 18 logical CPUs against 16 scan workers
-plus the walker, so the last doubling has little headroom left.
+Most of the time is regex matching, which is the real work. Reading files (`Syscall6`)
+is under 5%. `stringslite.Index` is Go jumping straight to likely match positions, which
+is what bottleneck 2 protects. With 16 workers plus the walker on 18 CPUs, there is not
+much spare CPU left for the last doubling.
 
 ## proxy
 
-Upstream is the official MCP reference server, `@modelcontextprotocol/server-everything`
-2.3.0, running its Streamable HTTP transport on loopback. It is a real MCP server, not
-ours, and it requires the full protocol. So `tools/loadtest` opens one MCP session per
-worker (`initialize`, then `notifications/initialized`, then the `Mcp-Session-Id` on
-every request), and then times only `tools/call` requests to its `echo` tool. A call
-counts as successful only if its JSON-RPC response carries a `result`.
+**Setup.** Upstream is the official MCP reference server,
+`@modelcontextprotocol/server-everything` 2.3.0, over Streamable HTTP on localhost.
+`tools/loadtest` opens a real MCP session per worker (`initialize`, then
+`notifications/initialized`, then sends the `Mcp-Session-Id` on every request) and times
+calls to the `echo` tool. A call counts only if the response has a `result`.
 
-The load generator measures the same calls directly against the server and then
-through the proxy, so the figures below are the *added* cost of the hop. The server is
-restarted before every run. Raw output is in `results/scaling/proxy-loadtest.txt`.
+Each run measures the same calls **directly** against the server and then **through the
+proxy**. The difference is the cost the proxy adds. The server is restarted before every
+run. Raw output: `results/scaling/proxy-loadtest.txt`.
 
-| concurrency | requests | added p50 | added p99 | proxied throughput | proxy peak RSS | events recorded |
+| concurrency | requests | added p50 | added p99 | throughput via proxy | proxy peak RSS | events recorded |
 |------------:|---------:|----------:|----------:|-------------------:|---------------:|----------------:|
 | 1    |  2,000 | +0.395 / +0.536ms | −0.274 / +0.048ms |  881–904 req/s | 21–22 MiB |  2,020 / 2,020 |
 | 8    |  5,000 | −0.338 / −0.065ms | −3.045 / −0.795ms | 2,383–2,587 req/s | 25–26 MiB |  5,020 / 5,020 |
 | 64   | 10,000 | −1.863 / −1.433ms | +2.670 / +3.020ms | 2,615–2,642 req/s | 30–33 MiB | 10,020 / 10,020 |
 | 1000 | 20,000 | +55.6 / +14.6 / −19.9ms (runs 1/2/3) | −22,141.8 / +1,003.8 / +2,923.3ms (runs 1/2/3) | 604–2,037 req/s | 115–119 MiB | 20,020 / 20,020 |
 
-Each cell gives the range over two runs, or three at 1,000 concurrency. Every call was
-recorded exactly once at every level, and the proxy returned zero errors at 1, 8 and 64
-concurrent requests.
+Two runs per level, three at 1,000. Every call was recorded exactly once at every level.
+(The extra 20 events per run are the warm-up calls.)
 
-**The proxy adds about 0.4–0.5ms at p50 per `tools/call` when unloaded, and nothing
-measurable at p99.** That hop covers:
+**How to read it:**
 
-- an extra TCP hop to loopback
-- a full read of the request body
-- a JSON-RPC parse of a copy of the body
-- fingerprinting of headers and arguments
-- one appended event
+- **1 request at a time:** the proxy adds about **0.4–0.5 ms at p50** and nothing
+  measurable at p99. That covers one extra local network hop, reading and parsing a copy
+  of the request, fingerprinting, and writing one event.
+- **8 and 64 at a time:** the added cost is smaller than the run-to-run noise, and
+  sometimes negative. The server tops out at about 2,500 req/s, so its own variation
+  hides the proxy's cost.
+- **1,000 at a time:** the server itself breaks down. In the direct runs, 10 to 385
+  requests per run hit the 30 s timeout and throughput swings between 585 and
+  2,193 req/s. The p99 numbers are mostly those timeouts. One p99 is negative because
+  the *direct* run hit more timeouts (385) than the proxied run (0). So at 1,000 the
+  table reports what was measured, but the numbers describe the server, not the proxy.
 
-At 8 and 64 concurrent requests the added latency is inside run-to-run noise, and
-sometimes negative. The reference server is the bottleneck there, at about 2,500 req/s,
-so its run-to-run variation is larger than the proxy's cost.
-
-**1,000 concurrent requests saturate the upstream, not the proxy.** At that level the
-reference server itself fails:
-
-- direct runs swing between 585 and 2,193 req/s
-- 10 to 385 direct requests per run hit the 30s client timeout
-- direct p99 reaches 7.7–30s
-
-The proxied range, 604–2,037 req/s, overlaps the direct range. The proxied passes timed
-out 0, 383 and 8 requests in runs where the direct passes timed out 385, 232 and 39.
-
-The 1,000-concurrency row reports the measured added latency for each of the three runs,
-as required, but those figures describe the upstream, not the proxy. Added p50 ranges
-from −19.9 to +55.6 ms. Added p99 is dominated by the server's 30 s timeouts: it is
-negative in one run, because the *direct* pass hit more timeouts than the proxied one.
-What the 1,000-concurrency runs do establish:
-
-- capture stays exact
-- the proxy's peak RSS is 115–119 MiB
-- before the fix in bottleneck 5 below, that figure was 429–475 MiB
-
-A faster real upstream would allow a clean added-latency figure at 1,000 concurrency;
-see Known gaps.
+What the 1,000-concurrency runs do prove: every call is still captured, and the proxy
+peaks at 115–119 MiB (down from 429–475 MiB before bottleneck 5 was fixed).
 
 ## trace
 
-Replay source: the two real lab captures (one Codex CLI rollout, one ADK Cloud Trace)
-expanded to 10,000,000 events across 10,000 rewritten session ids. The replay is streamed
-through a FIFO straight into `trace`, so the ~2.3 GB of JSONL is never written to disk and
-never inflates the measured memory.
+10,000,000 events across 10,000 session ids, streamed through a FIFO straight into
+`trace`. The ~2.3 GB of input is never written to disk, so it cannot inflate the memory
+figure.
 
-| workers | wall | events/s | speedup | peak RSS |
+| workers | time | events/s | speedup | peak RSS |
 |--------:|-----:|---------:|--------:|---------:|
 | 1  | 29.0s | 344,808 | 1.00x | 49 MiB |
 | 4  | 18.3s | 547,511 | 1.59x | 52 MiB |
 | 8  | 18.8s | 530,909 | 1.54x | 54 MiB |
 | 16 | 19.6s | 510,406 | 1.48x | 61 MiB |
 
-Throughput peaks at 4 workers and then flattens, and the CPU profile of the 16-worker run
-says precisely why:
+Output is byte-identical at all four worker counts.
+
+**Why it stops getting faster after 4 workers.** The CPU profile at 16 workers:
 
 ```
 runtime.lock2            21.99% cum
@@ -145,138 +123,107 @@ runtime.futex             7.68% flat
 jsonwire.ConsumeSimpleString  6.84% flat
 ```
 
-About half the CPU is channel lock contention, not work. Every event passes through a
-single bounded `ingest` channel and a single dispatcher goroutine that computes
-`shardFor(session)` before handing the event to a shard, so all decode workers contend on
-one channel and adding shard workers past 4 cannot help. The decode pool (`-decoders`) is
-what scales, which is why it is a separate flag from `-workers`.
+About half the CPU is goroutines waiting on a lock, not doing work. Every event passes
+through **one** channel and **one** dispatcher goroutine that picks the shard. Adding shard
+workers cannot help when everything queues at that single point.
 
-**This one is measured and understood but not fixed.** The fix is to move the shard
-computation into the decode workers and let them send straight to the shard channels,
-deleting the dispatcher and the single ingest channel. That keeps every property the
-design requires — bounded channels with backpressure, configurable workers per stage,
-sharding by session with no global lock — because the merge is commutative and shard
-channels are safe under concurrent send. It was left undone deliberately: the current
-numbers clear the bar with room (510k events/s at 61 MiB against a 512 MB limit), and a
-late architectural change to the ingest path carried more risk than the throughput was
-worth. It is the first thing to do next.
-
-Output is byte-identical at 4, 8 and 16 workers against the 1-worker run, on all
-10,000,000 events.
+**Not fixed, on purpose.** The fix is to let the decode workers pick the shard and send
+directly, removing the dispatcher. That keeps every required property (bounded channels,
+sharding by session, no global lock). I left it because the current numbers already clear
+the bar easily (510k events/s at 61 MiB), and changing the ingest path late was riskier
+than the speed was worth. It is the first thing I would do next.
 
 ## Profiles of the largest runs
 
 All three largest runs were profiled with `-cpuprofile` and `-memprofile`. The CPU
-profiles are quoted in place: the 10.3 GiB scan at 16 workers under `## scan`, and the
-10M-event trace at 16 workers under `## trace`. The proxy at 1,000 concurrent calls, the
-run whose heap and goroutine profiles found bottleneck 5, is quoted there, with the full
-reports in `results/scaling/proxy-before-profiles.txt`.
+profiles are quoted above. The proxy's heap and goroutine profiles are under bottleneck 5,
+with the full reports in `results/scaling/proxy-before-profiles.txt`.
 
-The heap profiles are the quieter result. Live heap at the end of each run, `inuse_space`:
+Live heap at the end of the scan and trace runs (`inuse_space`):
 
 ```
-scan, 16 workers, 10.3 GiB walked          trace, 16 workers, 10M events
+scan, 16 workers, 10.3 GiB                 trace, 16 workers, 10M events
   runtime.mallocgc        5.6 MB             runtime.mallocgc        4.1 MB
   pprof.profMap.lookup    3.1 MB             pprof.StartCPUProfile   1.2 MB
   pprof.StartCPUProfile   1.2 MB             pprof.profMap.lookup    0.5 MB
   regexp.bitState.reset   0.5 MB             proxylog.decode.func2   0.5 MB
 ```
 
-In both cases the **profiler itself is among the largest live allocations** — `pprof`
-accounts for 4.3 MB of the scan's live heap and 1.7 MB of the trace's. Neither the
-detector path nor the session accumulator holds anything substantial at rest, which is the
-intended consequence of streaming line by line and aggregating on arrival. The 63 MiB and
-61 MiB peak RSS figures are dominated by the Go runtime's arenas and per-worker buffers,
-not by retained data.
+The profiler itself is one of the biggest things in memory: 4.3 MB of the scan's heap and
+1.7 MB of the trace's. Neither command holds on to data, because both stream line by line
+and keep only counts. Most of the 61–63 MiB peak is the Go runtime and per-worker
+buffers.
 
 ## Bottlenecks found and fixed
 
-Five bottlenecks were found from profiles and measurements rather than from guesses.
-Each fix was verified to leave output unchanged. A sixth, in `trace` ingest, is measured
-and explained under `## trace` but not fixed.
+Each was found from a profile or a measurement, not guessed, and each fix was checked to
+leave the output unchanged.
 
-### 1. Detector patterns recompiled on every line (38.7x)
+### 1. Regexes recompiled on every line (38.7× faster)
 
-The first full-corpus run was crawling: 1.16 GB read in 18 minutes. A CPU profile put
-almost all time in `regexp.MustCompile`. `regexFindings` in `internal/detect/detect.go`
-took the pattern as a *string* and compiled it per call, so every line of the corpus
-recompiled seven regular expressions from scratch; the Google service-account detector
-also attempted a full `json.Unmarshal` of every line.
+The first full run read 1.16 GB in 18 minutes. The CPU profile showed almost all time in
+`regexp.MustCompile`: every line recompiled seven regexes. The Google service-account
+detector also tried `json.Unmarshal` on every line.
 
-Fix: hoist each pattern to a package-level `*regexp.Regexp`, and gate the JSON attempt
-behind two `strings.Contains` checks. Same 433 MB root, one worker:
+**Fix:** compile each regex once at startup, and only try the JSON parse if the line
+contains two expected strings. Same 433 MB folder, one worker:
 
 | | before | after |
 |---|------:|------:|
-| wall    | 5m 08.3s | 7.98s |
+| time    | 5m 08.3s | 7.98s |
 | files/s | 124      | 4,787 |
 | peak RSS| 22 MiB   | 17 MiB |
 
-**38.7x faster.** To prove the fix changed nothing but speed, a pre-fix binary was built
-from the previous commit and both were run over the same two repositories: the emitted
-JSON was byte-identical.
+A build of the previous commit and the fixed build produced byte-identical output on the
+same input.
 
-### 2. Credential matches inside longer words (precision, and a 4x trap)
+### 2. Matches starting in the middle of a word (precision, without losing speed)
 
-An earlier 7.5 GiB version of this corpus returned 10 findings, and 5 of them were false
-positives — a 50% error rate that no amount of fixture testing would have revealed:
+On an earlier 7.5 GiB version of the corpus, 5 of 10 findings were false:
 
-- Four in `golang.org/x/text/language/display/tables.go`, where the OpenAI pattern
-  `sk-[A-Za-z0-9]{20,}` matched *inside* concatenated language names:
-  "Ottomaan**sk-T**urksPangasinan…", "tuni**sisk-a**rabiskafrihili…",
-  "mauriti**sk-k**reolskmellomirsk…"
-- One in a Grafana SQL dump, where `AIza` sat in the middle of a long base64 blob
-  (`…AKbomWAD` + `AIza…` + `XbbfrR…`)
+- Four in `golang.org/x/text/language/display/tables.go`, where `sk-[A-Za-z0-9]{20,}`
+  matched inside joined-up language names: "Ottomaan**sk-T**urksPangasinan…",
+  "tuni**sisk-a**rabiskafrihili…", "mauriti**sk-k**reolskmellomirsk…"
+- One in a Grafana SQL dump, where `AIza` sat in the middle of a long base64 string
 
-No pattern anchored its left edge, so a match could begin mid-token.
+**First fix tried:** put `\b` at the start of every regex. It fixed the false matches but
+made scanning **4× slower**. Go's regex engine normally jumps straight to a literal prefix
+like `sk-`; a leading `\b` stops it doing that, so it tries every byte.
 
-The obvious fix — prefixing every pattern with `\b` — fixed precision and **collapsed
-throughput by 4x**, from 31.5s to 2m 06.9s at 16 workers on that corpus. A leading `\b` defeats Go's
-literal-prefix scan, forcing the NFA to attempt a match at every byte offset instead of
-jumping between candidate prefixes.
+**Real fix:** keep the regexes as they were, and in Go code reject any match whose
+previous byte is a letter, digit or underscore. At 16 workers on that 7.5 GiB corpus:
 
-Fix: keep the literal prefixes in the patterns and enforce the left boundary in Go, by
-matching with `FindAllStringIndex` and rejecting any span whose preceding byte is a word
-byte. Measured at 16 workers on the 7.5 GiB corpus of the time:
-
-| | findings | false positives | wall |
-|---|--------:|----------------:|-----:|
-| before          | 10 | 5 | 31.5s |
+| | findings | false | time |
+|---|--------:|------:|-----:|
+| original        | 10 | 5 | 31.5s |
 | leading `\b`    |  5 | 0 | 2m 06.9s |
-| boundary in Go  |  5 | 0 | 25.0s |
+| check in Go     |  5 | 0 | 25.0s |
 
-Better precision *and* faster than the original. `TestMatchRejectsWordInteriorMatches`
-pins the exact strings that caused each false positive, so the regression cannot return.
+More accurate *and* faster than the original. `TestMatchRejectsWordInteriorMatches` uses
+the exact strings above.
 
-### 3. Proxy upstream connection churn (2.1x)
+### 3. Proxy opening a new connection for nearly every call (2.1×)
 
-This one was found and measured against `tools/mcpstub`, a minimal MCP responder in this
-repository, before the proxy was re-measured against the reference server. The numbers
-below are stub-relative and are kept as the record of that fix; the headline proxy
-figures are the ones under `## proxy`.
+Measured against `tools/mcpstub`, a small MCP responder in this repo, before the switch
+to the reference server. These numbers are relative to that stub.
 
-The first 1,000-concurrency run showed the proxy delivering 27% of baseline throughput
-and adding 54.8ms at p50. `proxy.NewHTTP` was called with a `nil` client and fell back
-to `http.DefaultClient`, whose transport keeps **`MaxIdleConnsPerHost: 2`**. Under 1,000
-concurrent calls that means nearly every request establishes and tears down a fresh TCP
-connection to the upstream. The event sink compounded it with one unbuffered `write`
-syscall per call, serialized behind a mutex.
+At 1,000 concurrent calls the proxy reached only 27% of direct throughput. It was using
+Go's default HTTP client, which keeps just **2 idle connections per host**, so almost every
+request opened a new TCP connection. Each event was also a separate unbuffered write.
 
-Fix: give the proxy a cloned transport with `MaxIdleConns` and `MaxIdleConnsPerHost` set
-to `-upstream-conns` (default 1024), and wrap the event sink in a 1 MiB `bufio.Writer`
-flushed on shutdown.
+**Fix:** a dedicated HTTP transport that keeps up to `-upstream-conns` (default 1024)
+idle connections, and a 1 MiB write buffer for events.
 
-| | p50 added | p99 added | proxied throughput | % of baseline |
+| | added p50 | added p99 | throughput via proxy | % of direct |
 |---|---------:|----------:|-------------------:|--------------:|
 | before | +54.829ms | +99.144ms | 15,002 req/s | 27.0% |
 | after  | +24.987ms | +37.937ms | 32,059 req/s | 37.6% |
 
-**2.1x throughput**, p50 added latency halved. Event capture stayed exact: 20,020 of
-20,020 calls recorded, zero errors.
+All 20,020 calls recorded, zero errors.
 
-### 4. Trace retained every event (43x memory)
+### 4. Trace kept every event in memory (43× less memory)
 
-The first 10M-event run broke the 512 MB bar by four times:
+The first 10M-event run used four times the limit:
 
 | workers | peak RSS |
 |--------:|---------:|
@@ -285,26 +232,17 @@ The first 10M-event run broke the 512 MB bar by four times:
 | 8  | 2,009 MiB |
 | 16 | 2,046 MiB |
 
-Memory scaled with the number of events, which is exactly what the bar forbids.
-`session.calls` was a `[]event.Event` that retained every tool-call event until the end
-of the run: 10M events of eight strings and a `time.Time` is about 1.3 GB of live heap.
+Each session stored every tool-call event until the end, because a call's delegation
+chain can only be worked out once all hand-offs are known, and a hand-off can arrive
+*after* the call.
 
-The reason for buffering was real. A call's delegation chain can only be computed once
-delegation is known, and delegation can arrive *after* the call — ADK's
-`transfer_to_agent` span never names its target, so the edge is inferred from span
-timing. A call therefore cannot be resolved the moment it arrives.
+But the merge is order-independent: counts add up, first-seen takes the earliest,
+last-seen takes the latest. And a call's result depends only on (agent, tool,
+credential) plus the final hand-off map. So all calls with the same three values can be
+collapsed into one counter as they arrive.
 
-But retaining raw events was the wrong way to defer that work. `merge` in `graph.go` is
-commutative: counts sum, `FirstSeen` takes a minimum, `LastSeen` a maximum, flags OR
-together. And every edge a call contributes depends only on `(agent, target, nhi)` plus
-the final delegation map. So all calls sharing that tuple collapse into one entry that
-merges to the identical result.
-
-Fix: `session.calls` became `map[callKey]*callCount` holding `{calls, firstSeen,
-lastSeen}`. Memory is now a function of distinct agent/tool/credential tuples — bounded
-by the topology of the system under observation, not by the length of the stream. The
-per-call `sort.SliceStable` in `resolve` went away with it, being pointless under a
-commutative merge.
+**Fix:** store one counter per (agent, tool, credential) instead of every event. Memory
+now depends on how many distinct relationships exist, not on how many events arrive.
 
 | workers | before | after | events/s before | events/s after |
 |--------:|-------:|------:|----------------:|---------------:|
@@ -313,15 +251,13 @@ commutative merge.
 | 8  | 2,009 MiB | 54 MiB | 419,643 | 530,909 |
 | 16 | 2,046 MiB | 61 MiB | 402,860 | 510,406 |
 
-**43x less memory and 1.3x faster.** The JSON output is byte-identical to the pre-fix run
-at all four worker counts.
+43× less memory and 1.3× faster, with byte-identical output.
 
-### 5. Proxy dial storm behind a slow upstream (3.8x memory)
+### 5. Proxy piling up connection attempts behind a slow server (3.8× less memory)
 
-Against the real reference server at 1,000 concurrent calls, the proxy's peak RSS was
-**429–475 MiB**, uncomfortably close to the 512 MB bar, and it had never been measured
-before. The heap profile could not explain it: the live heap was 77 MB mid-run. The
-goroutine profile could. It showed **28,796 goroutines**:
+At 1,000 concurrent calls to the reference server, the proxy peaked at **429–475 MiB**,
+close to the limit. The heap profile showed only 77 MB, so it was not the heap. The
+goroutine profile showed **28,796 goroutines**, most of them stuck opening connections:
 
 ```
 7271 net/http.(*Transport).dial
@@ -330,61 +266,45 @@ goroutine profile could. It showed **28,796 goroutines**:
  980 net/http.(*connReader).Read
 ```
 
-The fix in bottleneck 3 capped *idle* upstream connections and left `MaxConnsPerHost` at
-its default of zero, which means unlimited. When all ~1,044 pooled connections were busy
-behind a slow upstream, every further request started a new dial, and the dials piled up
-against the server's full accept backlog. Each held a goroutine, its stack and a socket.
-Goroutine stacks are not heap, which is why the heap profile showed nothing.
+Fix 3 limited *idle* connections but not *total* connections (`MaxConnsPerHost` was 0,
+meaning no limit). When all pooled connections were busy, every new request started
+another connection attempt, and each one held a goroutine and a socket. Goroutine stacks
+are not heap, which is why the heap profile missed it.
 
-Fix: set `MaxConnsPerHost` to `-upstream-conns` too, so a request beyond the cap waits
-for a pooled connection instead of dialling: backpressure, not a dial storm. The same
-profile showed `ServeHTTP` allocating 708 MB over the run, almost all of it a fresh
-32 KiB copy buffer per request, so that buffer is now pooled. Pooling alone brought peak
-RSS from 438–445 to 394–403 MiB, two runs each against a server that was not restarted
-between runs. The connection cap did the rest.
+**Fix:** set `MaxConnsPerHost` to `-upstream-conns` as well, so extra requests wait for a
+free connection instead of opening new ones. The profile also showed a new 32 KiB buffer
+per request (708 MB in total), so that buffer is now reused from a pool.
 
-Three runs of each binary, alternated, against a freshly started reference server each
-time. Raw output is in `results/scaling/proxy-loadtest.txt`, and the before-fix profiles
-are in `results/scaling/proxy-before-profiles.txt`.
+Three runs of each build, alternated, with the server restarted every time:
 
-| | proxy peak RSS | proxied throughput | events recorded |
+| | proxy peak RSS | throughput via proxy | events recorded |
 |---|---------------:|-------------------:|----------------:|
 | before | 429 / 439 / 475 MiB | 524 / 1,035 / 1,100 req/s | 20,020 of 20,020 each run |
 | after  | 115 / 119 / 119 MiB | 604 / 1,093 / 2,037 req/s | 20,020 of 20,020 each run |
 
-**3.8x less memory** at the same load. Throughput is reported but not claimed as an
-improvement, because the upstream is saturated at this concurrency and its own direct
-throughput varied from 585 to 2,193 req/s across these runs. `TestUpstreamClientBoundsConnectionsPerHost`
-pins the cap.
+**3.8× less memory.** Throughput is shown but not claimed as a gain, because the server
+was overloaded and its own direct throughput ranged from 585 to 2,193 req/s.
+`TestUpstreamClientBoundsConnectionsPerHost` checks the limit.
 
-## Memory
+## Why memory stays low
 
-Every run finished under the 512 MB bar, but one came close to it: the proxy at 1,000
-concurrent calls peaked at 475 MiB (498 MB) before the fix in bottleneck 5. `scan` holds 21–63 MiB while walking 10.3 GiB
-because files stream line by line and only distinct findings are kept. The limits that
-make this hold regardless of input are a 4 MB cap per file, a 1 MB cap per line, and
-deduplication by fingerprint rather than by occurrence.
+- **scan** reads files line by line and keeps only unique findings. Hard caps: 4 MB per
+  file and 1 MB per line.
+- **trace** keeps one counter per (agent, tool, credential) per session, not every event
+  (bottleneck 4).
+- **proxy** streams request and response bodies and never stores a conversation. Memory
+  depends on how many calls are in flight, and the connection limit (bottleneck 5) caps
+  that.
 
-`trace` holds 49–61 MiB on 10M events for the reason described in bottleneck 4: per
-session it keeps one counter per distinct `(agent, target, credential)` tuple, so the
-footprint tracks how many distinct agent-to-tool relationships exist, not how many calls
-flow through them. Ten million events over ten thousand sessions fit in 61 MiB.
-
-`proxy` streams request and response bodies and never buffers a conversation, so its
-footprint is set by concurrency rather than traffic volume: 21–33 MiB at up to 64
-concurrent calls, and 115–119 MiB at 1,000. With upstream connections capped, the
-ceiling is set by `-upstream-conns`, not by how slow the upstream is.
-
-Determinism and memory are related here: because every aggregation step is commutative,
-the merge order is free, which is what lets shards run without a global lock and still
-produce byte-identical output at any worker count. `EdgeKey` is exactly the comparison key
-used by `sorted()`, so map iteration order cannot leak into the output.
+**Why output is the same at any worker count.** Every merge step is order-independent,
+so it does not matter which shard finishes first, and no global lock is needed. Output is
+sorted on a fixed key, so Go's random map order never reaches the output.
 
 ## Known gaps
 
-- **No clean added-latency figure at 1,000 concurrency.** The reference server saturates
-  first. A faster real MCP server, such as the official Go SDK's example server, would
-  give one. It was not run here.
-- **The `trace` ingest bottleneck is not fixed.** It is described under `## trace`.
-- **Raw `.pprof` files are not committed**, because they embed absolute source paths
-  from the build machine. The quoted profiles are `go tool pprof -top` output.
+- **No clean added-latency number at 1,000 concurrency.** The reference server overloads
+  first. A faster real MCP server, such as the official Go SDK example server, would give
+  one. I did not run it.
+- **The trace ingest bottleneck is not fixed** (see `## trace`).
+- **Raw `.pprof` files are not committed**, because they contain absolute paths from my
+  machine. The profiles above are `go tool pprof -top` output.
