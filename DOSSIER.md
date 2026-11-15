@@ -134,7 +134,8 @@ never the MCP credentials an operator writes.
 
 `nhi-probe scan` stops at stage 2 for indirections and never reads the environment. It
 reaches stage 4 only when a config holds the value itself, as Notion's literal `env`
-does. Then the finding is that the secret is already in a plaintext file.
+did. Then the finding is that the secret is already in a plaintext file. The committed
+capture replaces that value with `<redacted>`, so `results/scan.txt` shows the name only.
 
 Two of Codex's mechanisms take their value from the shell that launched it. This was
 observed in the lab: opening Codex in a terminal without the exports, the GitHub and
@@ -217,7 +218,8 @@ comes from `gcp.vertex.agent.invocation_id`, then `gen_ai.conversation.id`, then
    agent starts. That is n=4, and with concurrent siblings the rule would be ambiguous.
    The chains it builds are session-level: they say how control reached an agent in this
    conversation, not which agent typed which message.
-2. **The MCP endpoint and the credential.** `server.address` is `127.0.0.1:8000`, the
+2. **The MCP endpoint and the credential.** `server.address` and `server.port` give
+   `127.0.0.1:8000`, the
    local ADK web server, and the MCP spans carry no address and no credential label.
 
 ### The MCP proxy

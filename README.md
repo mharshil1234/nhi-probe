@@ -210,7 +210,7 @@ heuristic is not a recorded fact — with concurrent sibling agents it would be 
   output, marked `partial: true`
 - Ctrl-C is tested on the real binary: `cmd/nhi-probe` interrupts a streaming `trace` and
   a stdio `proxy` and asserts exit within 2 seconds, valid JSON marked partial, and
-  flushed proxy events (they exit in about 5ms and 2ms)
+  flushed proxy events (both exit within a few milliseconds)
 - No goroutine leaks, verified by goleak in `internal/trace`, `internal/proxy`,
   `internal/scan` and `internal/adapter/proxylog`. A cancelled `trace` waits for every
   source goroutine, and file sources close their file on cancel so a read blocked on an

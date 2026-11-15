@@ -1,9 +1,9 @@
 # Scaling
 
 All load comes from real sources: cloned public repositories and this machine's own
-files for `scan`, a real local MCP server for `proxy`, and the two real lab captures
-(one Codex CLI rollout, one ADK Cloud Trace) replayed with rewritten session ids for
-`trace`. Hardware: 18 logical CPUs, 15 GiB RAM, NVMe, Linux 7.1.3.
+files for `scan`, a real local MCP server for `proxy`, and two real lab captures (one
+Codex CLI rollout, one ADK Cloud Trace, the ones that existed when the scale runs were
+made) replayed with rewritten session ids for `trace`. Hardware: 18 logical CPUs, 15 GiB RAM, NVMe, Linux 7.1.3.
 
 Every number below was produced by the committed code. `peak RSS` is `VmHWM` read
 from `/proc/self/status` at the end of the run, so it is the true high-water mark of
@@ -17,7 +17,7 @@ kubernetes, grafana, go, moby, prometheus, terraform and ansible, cloned with
 `/usr/share` and `/usr/include`.
 
 Of the clone corpus, 1,122 MB is `.git`, which the walker skips, so about 4.1 GB of the
-clones is scanned text. That skip is a deliberate limitation rather than an optimization,
+clones reaches the walker. That skip is a deliberate limitation rather than an optimization,
 and it is recorded as one in DOSSIER.md: a credential that was committed and later
 deleted from the working tree still lives in git objects, which is why history-walking
 scanners like gitleaks and trufflehog find secrets that nhi-probe does not.
@@ -94,9 +94,8 @@ measurable at p99.** That hop covers:
 - one appended event
 
 At 8 and 64 concurrent requests the added latency is inside run-to-run noise, and
-sometimes negative. This is because the reference server is the bottleneck there, at
-about 2,500 req/s. The proxy's bounded upstream pool also queues requests in front of
-the server instead of letting them all through at once.
+sometimes negative. The reference server is the bottleneck there, at about 2,500 req/s,
+so its run-to-run variation is larger than the proxy's cost.
 
 **1,000 concurrent requests saturate the upstream, not the proxy.** At that level the
 reference server itself fails:
@@ -238,9 +237,7 @@ jumping between candidate prefixes.
 
 Fix: keep the literal prefixes in the patterns and enforce the left boundary in Go, by
 matching with `FindAllStringIndex` and rejecting any span whose preceding byte is a word
-byte. Result at 16 workers:
-
-Measured at 16 workers on the 7.5 GiB corpus of the time:
+byte. Measured at 16 workers on the 7.5 GiB corpus of the time:
 
 | | findings | false positives | wall |
 |---|--------:|----------------:|-----:|
@@ -362,8 +359,8 @@ pins the cap.
 
 ## Memory
 
-Every run finished under the 512 MB bar, but one came within 37 MiB of it: the proxy at
-1,000 concurrent calls peaked at 475 MiB before the fix in bottleneck 5. `scan` holds 21–63 MiB while walking 10.3 GiB
+Every run finished under the 512 MB bar, but one came close to it: the proxy at 1,000
+concurrent calls peaked at 475 MiB (498 MB) before the fix in bottleneck 5. `scan` holds 21–63 MiB while walking 10.3 GiB
 because files stream line by line and only distinct findings are kept. The limits that
 make this hold regardless of input are a 4 MB cap per file, a 1 MB cap per line, and
 deduplication by fingerprint rather than by occurrence.
