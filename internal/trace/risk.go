@@ -79,6 +79,9 @@ func passthroughRisks(edges []Edge, wiring *scan.Result, bound []binding) []Risk
 func sharedRisks(edges []Edge) []Risk {
 	byNHI := make(map[string][]string)
 	for _, e := range edges {
+		if e.Use == UseDelegated {
+			continue
+		}
 		byNHI[e.NHI] = append(byNHI[e.NHI], e.Agent)
 	}
 	var out []Risk
@@ -171,7 +174,7 @@ func unwiredRisks(edges []Edge, wiring *scan.Result, bound []binding) []Risk {
 		if e.Use == UseDelegated {
 			continue
 		}
-		if strings.HasPrefix(e.NHI, fingerprintPrefix) && !fingerprinted {
+		if strings.HasPrefix(e.NHI, fingerprintPrefix) && !fingerprinted && len(wired[e.NHI]) == 0 {
 			continue
 		}
 		key := e.NHI + "\x00" + e.Agent

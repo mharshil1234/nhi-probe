@@ -148,3 +148,58 @@ func TestUnusedRiskHonoursReconciledBindingForDirectUse(t *testing.T) {
 		t.Errorf("unusedRisks() without the binding = %+v, want one risk", got)
 	}
 }
+
+func TestUnwiredRiskChecksReconciledFingerprints(t *testing.T) {
+	wiring := &scan.Result{}
+	wiring.Add(scan.Wiring{Agent: "codex", Server: "github", EnvVar: "GITHUB_PERSONAL_ACCESS_TOKEN"})
+	wiring.Add(scan.Wiring{Agent: "coder_agent", Server: "github", EnvVar: "GITHUB_PAT_CODER"})
+	bound := []binding{{env: "env:GITHUB_PERSONAL_ACCESS_TOKEN", fingerprint: "979b495122b7", agent: "codex", server: "github"}}
+	edges := []Edge{
+		{NHI: "fp:979b495122b7", Agent: "codex", Use: UseDirect, Calls: 1},
+		{NHI: "fp:979b495122b7", Agent: "coder_agent", Use: UseDirect, Calls: 2},
+		{NHI: "fp:a67b34875d4a", Agent: "coder_agent", Use: UseDirect, Calls: 3},
+	}
+
+	got := unwiredRisks(edges, wiring, bound)
+	if len(got) != 1 {
+		t.Fatalf("unwiredRisks() = %+v, want exactly one risk", got)
+	}
+	if got[0].NHI != "fp:979b495122b7" || !reflect.DeepEqual(got[0].Agents, []string{"coder_agent"}) {
+		t.Errorf("risk = %+v, want coder_agent flagged for codex's reconciled credential", got[0])
+	}
+}
+
+func TestSharedRiskCountsOnlyAgentsThatPresentTheCredential(t *testing.T) {
+	tests := []struct {
+		name  string
+		edges []Edge
+		want  int
+	}{
+		{
+			name: "two presenters and two delegators",
+			edges: []Edge{
+				{NHI: "fp:383105a92102", Agent: "codex", Use: UseDirect},
+				{NHI: "fp:383105a92102", Agent: "notion_agent", Use: UseDirect},
+				{NHI: "fp:383105a92102", Agent: "coder_agent", Use: UseDelegated},
+				{NHI: "fp:383105a92102", Agent: "root_agent", Use: UseDelegated},
+			},
+			want: 0,
+		},
+		{
+			name: "three presenters",
+			edges: []Edge{
+				{NHI: "fp:383105a92102", Agent: "codex", Use: UseDirect},
+				{NHI: "fp:383105a92102", Agent: "notion_agent", Use: UseImplicit},
+				{NHI: "fp:383105a92102", Agent: "other_agent", Use: UseDirect},
+			},
+			want: 1,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := sharedRisks(tt.edges); len(got) != tt.want {
+				t.Errorf("sharedRisks() = %+v, want %d risk(s)", got, tt.want)
+			}
+		})
+	}
+}
