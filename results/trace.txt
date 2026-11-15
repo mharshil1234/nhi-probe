@@ -1,16 +1,41 @@
-NHI                                                 AGENT        USE        CALLS  INFERRED  FIRST SEEN (UTC)     LAST SEEN (UTC)      PATH
-fp:383105a92102                                     codex        direct     1      false     2026-11-15 07:57:46  2026-11-15 07:57:46  codex > mcp:notion/API-post-search
-fp:7c32ae926d88                                     codex        direct     3      false     2026-11-15 08:03:43  2026-11-15 08:04:00  codex > mcp:slack/slack_get_channel_history
-fp:7c32ae926d88                                     codex        direct     3      false     2026-11-15 07:58:10  2026-11-15 08:05:47  codex > mcp:slack/slack_list_channels
-fp:7c32ae926d88                                     codex        direct     2      false     2026-11-15 08:05:26  2026-11-15 08:06:34  codex > mcp:slack/slack_post_message
-fp:979b495122b7                                     codex        direct     1      false     2026-11-15 07:57:30  2026-11-15 07:57:30  codex > mcp:github/get_me
-fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex        implicit   1      true      2026-11-12 15:05:27  2026-11-12 15:05:27  codex > mcp:github/get_me
-fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex        implicit   1      true      2026-11-12 15:05:34  2026-11-12 15:05:34  codex > mcp:github/issue_write
-fp:979b495122b7                                     codex        direct     1      false     2026-11-15 07:57:30  2026-11-15 07:57:30  codex > mcp:github/list_issues
-fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex        implicit   1      true      2026-11-12 15:05:30  2026-11-12 15:05:30  codex > mcp:github/search_issues
-fp:a67b34875d4a                                     coder_agent  direct     2      false     2026-11-15 07:10:20  2026-11-15 07:21:27  coder_agent > mcp:github/list_issues
-fp:a67b34875d4a (env:GITHUB_PAT_CODER)              coder_agent  implicit   1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
-fp:a67b34875d4a (env:GITHUB_PAT_CODER)              root_agent   delegated  1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
+NHI                                                 AGENT         USE        CALLS  INFERRED  FIRST SEEN (UTC)     LAST SEEN (UTC)      PATH
+env:GITHUB_PAT_CODER                                coder_agent   implicit   1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
+env:GITHUB_PAT_CODER                                coder_agent   implicit   1      true      2026-11-15 12:43:13  2026-11-15 12:43:13  root_agent > coder_agent > mcp:github/list_issues
+env:GITHUB_PAT_CODER                                root_agent    delegated  1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
+env:GITHUB_PAT_CODER                                root_agent    delegated  1      true      2026-11-15 12:43:13  2026-11-15 12:43:13  root_agent > coder_agent > mcp:github/list_issues
+fp:383105a92102 (env:NOTION_TOKEN)                  coder_agent   delegated  1      true      2026-11-15 13:03:38  2026-11-15 13:03:38  root_agent > coder_agent > notion_agent > mcp:notion/API-post-search
+fp:383105a92102 (env:NOTION_TOKEN)                  coder_agent   delegated  1      true      2026-11-15 13:03:41  2026-11-15 13:03:41  root_agent > coder_agent > notion_agent > mcp:notion/API-retrieve-page-markdown
+fp:383105a92102                                     codex         direct     1      false     2026-11-15 07:57:46  2026-11-15 07:57:46  codex > mcp:notion/API-post-search
+fp:383105a92102                                     notion_agent  direct     3      false     2026-11-15 09:53:45  2026-11-15 13:03:38  notion_agent > mcp:notion/API-post-search
+fp:383105a92102                                     notion_agent  direct     1      false     2026-11-15 13:03:41  2026-11-15 13:03:41  notion_agent > mcp:notion/API-retrieve-page-markdown
+fp:383105a92102 (env:NOTION_TOKEN)                  notion_agent  implicit   1      true      2026-11-15 13:03:38  2026-11-15 13:03:38  root_agent > coder_agent > notion_agent > mcp:notion/API-post-search
+fp:383105a92102 (env:NOTION_TOKEN)                  notion_agent  implicit   1      true      2026-11-15 13:03:41  2026-11-15 13:03:41  root_agent > coder_agent > notion_agent > mcp:notion/API-retrieve-page-markdown
+fp:383105a92102 (env:NOTION_TOKEN)                  root_agent    delegated  1      true      2026-11-15 13:03:38  2026-11-15 13:03:38  root_agent > coder_agent > notion_agent > mcp:notion/API-post-search
+fp:383105a92102 (env:NOTION_TOKEN)                  root_agent    delegated  1      true      2026-11-15 13:03:41  2026-11-15 13:03:41  root_agent > coder_agent > notion_agent > mcp:notion/API-retrieve-page-markdown
+fp:7c32ae926d88 (env:SLACK_BOT_TOKEN)               coder_agent   delegated  2      true      2026-11-15 13:04:56  2026-11-15 13:07:06  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_list_channels
+fp:7c32ae926d88 (env:SLACK_BOT_TOKEN)               coder_agent   delegated  1      true      2026-11-15 13:09:05  2026-11-15 13:09:05  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_post_message
+fp:7c32ae926d88                                     codex         direct     3      false     2026-11-15 08:03:43  2026-11-15 08:04:00  codex > mcp:slack/slack_get_channel_history
+fp:7c32ae926d88                                     codex         direct     3      false     2026-11-15 07:58:10  2026-11-15 08:05:47  codex > mcp:slack/slack_list_channels
+fp:7c32ae926d88                                     codex         direct     2      false     2026-11-15 08:05:26  2026-11-15 08:06:34  codex > mcp:slack/slack_post_message
+fp:7c32ae926d88 (env:SLACK_BOT_TOKEN)               notion_agent  delegated  2      true      2026-11-15 13:04:56  2026-11-15 13:07:06  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_list_channels
+fp:7c32ae926d88 (env:SLACK_BOT_TOKEN)               notion_agent  delegated  1      true      2026-11-15 13:09:05  2026-11-15 13:09:05  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_post_message
+fp:7c32ae926d88 (env:SLACK_BOT_TOKEN)               root_agent    delegated  2      true      2026-11-15 13:04:56  2026-11-15 13:07:06  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_list_channels
+fp:7c32ae926d88 (env:SLACK_BOT_TOKEN)               root_agent    delegated  1      true      2026-11-15 13:09:05  2026-11-15 13:09:05  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_post_message
+fp:7c32ae926d88 (env:SLACK_BOT_TOKEN)               slack_agent   implicit   2      true      2026-11-15 13:04:56  2026-11-15 13:07:06  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_list_channels
+fp:7c32ae926d88 (env:SLACK_BOT_TOKEN)               slack_agent   implicit   1      true      2026-11-15 13:09:05  2026-11-15 13:09:05  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_post_message
+fp:7c32ae926d88                                     slack_agent   direct     1      false     2026-11-15 09:55:20  2026-11-15 09:55:20  slack_agent > mcp:slack/slack_get_channel_history
+fp:7c32ae926d88                                     slack_agent   direct     3      false     2026-11-15 09:54:55  2026-11-15 13:07:06  slack_agent > mcp:slack/slack_list_channels
+fp:7c32ae926d88                                     slack_agent   direct     1      false     2026-11-15 13:09:05  2026-11-15 13:09:05  slack_agent > mcp:slack/slack_post_message
+fp:979b495122b7                                     coder_agent   direct     2      false     2026-11-15 09:53:19  2026-11-15 12:43:13  coder_agent > mcp:github/list_issues
+fp:979b495122b7                                     codex         direct     1      false     2026-11-15 07:57:30  2026-11-15 07:57:30  codex > mcp:github/get_me
+fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex         implicit   1      true      2026-11-12 15:05:27  2026-11-12 15:05:27  codex > mcp:github/get_me
+fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex         implicit   1      true      2026-11-12 15:05:34  2026-11-12 15:05:34  codex > mcp:github/issue_write
+fp:979b495122b7                                     codex         direct     1      false     2026-11-15 07:57:30  2026-11-15 07:57:30  codex > mcp:github/list_issues
+fp:979b495122b7 (env:GITHUB_PERSONAL_ACCESS_TOKEN)  codex         implicit   1      true      2026-11-12 15:05:30  2026-11-12 15:05:30  codex > mcp:github/search_issues
+fp:a67b34875d4a                                     coder_agent   direct     3      false     2026-11-15 07:10:20  2026-11-15 09:35:55  coder_agent > mcp:github/list_issues
 
-RISK               SEVERITY  NHI              AGENTS      DETAIL
-token_passthrough  high      fp:a67b34875d4a  root_agent  credential reached through 1 delegating agent(s) that are not wired to it
+RISK               SEVERITY  NHI                   AGENTS                               DETAIL
+token_passthrough  high      env:GITHUB_PAT_CODER  root_agent                           credential reached through 1 delegating agent(s) that are not wired to it
+token_passthrough  high      fp:383105a92102       coder_agent,root_agent               credential reached through 2 delegating agent(s) that are not wired to it
+token_passthrough  high      fp:7c32ae926d88       coder_agent,notion_agent,root_agent  credential reached through 3 delegating agent(s) that are not wired to it
+unwired_nhi        high      fp:979b495122b7       coder_agent                          coder_agent used a credential it is not wired to

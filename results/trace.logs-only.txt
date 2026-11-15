@@ -1,11 +1,27 @@
-NHI                               AGENT        USE        CALLS  INFERRED  FIRST SEEN (UTC)     LAST SEEN (UTC)      PATH
-env:GITHUB_PAT_CODER              coder_agent  implicit   1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
-env:GITHUB_PAT_CODER              root_agent   delegated  1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
-env:GITHUB_PERSONAL_ACCESS_TOKEN  codex        implicit   1      false     2026-11-12 15:05:27  2026-11-12 15:05:27  codex > mcp:github/get_me
-env:GITHUB_PERSONAL_ACCESS_TOKEN  codex        implicit   1      false     2026-11-12 15:05:34  2026-11-12 15:05:34  codex > mcp:github/issue_write
-env:GITHUB_PERSONAL_ACCESS_TOKEN  codex        implicit   1      false     2026-11-12 15:05:30  2026-11-12 15:05:30  codex > mcp:github/search_issues
+NHI                               AGENT         USE        CALLS  INFERRED  FIRST SEEN (UTC)     LAST SEEN (UTC)      PATH
+env:GITHUB_PAT_CODER              coder_agent   implicit   1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
+env:GITHUB_PAT_CODER              coder_agent   implicit   1      true      2026-11-15 12:43:13  2026-11-15 12:43:13  root_agent > coder_agent > mcp:github/list_issues
+env:GITHUB_PAT_CODER              root_agent    delegated  1      true      2026-11-14 15:23:57  2026-11-14 15:23:57  root_agent > coder_agent > mcp:github/issue_write
+env:GITHUB_PAT_CODER              root_agent    delegated  1      true      2026-11-15 12:43:13  2026-11-15 12:43:13  root_agent > coder_agent > mcp:github/list_issues
+env:GITHUB_PERSONAL_ACCESS_TOKEN  codex         implicit   1      false     2026-11-12 15:05:27  2026-11-12 15:05:27  codex > mcp:github/get_me
+env:GITHUB_PERSONAL_ACCESS_TOKEN  codex         implicit   1      false     2026-11-12 15:05:34  2026-11-12 15:05:34  codex > mcp:github/issue_write
+env:GITHUB_PERSONAL_ACCESS_TOKEN  codex         implicit   1      false     2026-11-12 15:05:30  2026-11-12 15:05:30  codex > mcp:github/search_issues
+env:NOTION_TOKEN                  coder_agent   delegated  1      true      2026-11-15 13:03:38  2026-11-15 13:03:38  root_agent > coder_agent > notion_agent > mcp:notion/API-post-search
+env:NOTION_TOKEN                  coder_agent   delegated  1      true      2026-11-15 13:03:41  2026-11-15 13:03:41  root_agent > coder_agent > notion_agent > mcp:notion/API-retrieve-page-markdown
+env:NOTION_TOKEN                  notion_agent  implicit   1      true      2026-11-15 13:03:38  2026-11-15 13:03:38  root_agent > coder_agent > notion_agent > mcp:notion/API-post-search
+env:NOTION_TOKEN                  notion_agent  implicit   1      true      2026-11-15 13:03:41  2026-11-15 13:03:41  root_agent > coder_agent > notion_agent > mcp:notion/API-retrieve-page-markdown
+env:NOTION_TOKEN                  root_agent    delegated  1      true      2026-11-15 13:03:38  2026-11-15 13:03:38  root_agent > coder_agent > notion_agent > mcp:notion/API-post-search
+env:NOTION_TOKEN                  root_agent    delegated  1      true      2026-11-15 13:03:41  2026-11-15 13:03:41  root_agent > coder_agent > notion_agent > mcp:notion/API-retrieve-page-markdown
+env:SLACK_BOT_TOKEN               coder_agent   delegated  2      true      2026-11-15 13:04:56  2026-11-15 13:07:06  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_list_channels
+env:SLACK_BOT_TOKEN               coder_agent   delegated  1      true      2026-11-15 13:09:05  2026-11-15 13:09:05  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_post_message
+env:SLACK_BOT_TOKEN               notion_agent  delegated  2      true      2026-11-15 13:04:56  2026-11-15 13:07:06  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_list_channels
+env:SLACK_BOT_TOKEN               notion_agent  delegated  1      true      2026-11-15 13:09:05  2026-11-15 13:09:05  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_post_message
+env:SLACK_BOT_TOKEN               root_agent    delegated  2      true      2026-11-15 13:04:56  2026-11-15 13:07:06  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_list_channels
+env:SLACK_BOT_TOKEN               root_agent    delegated  1      true      2026-11-15 13:09:05  2026-11-15 13:09:05  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_post_message
+env:SLACK_BOT_TOKEN               slack_agent   implicit   2      true      2026-11-15 13:04:56  2026-11-15 13:07:06  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_list_channels
+env:SLACK_BOT_TOKEN               slack_agent   implicit   1      true      2026-11-15 13:09:05  2026-11-15 13:09:05  root_agent > coder_agent > notion_agent > slack_agent > mcp:slack/slack_post_message
 
-RISK               SEVERITY  NHI                   AGENTS      DETAIL
-token_passthrough  high      env:GITHUB_PAT_CODER  root_agent  credential reached through 1 delegating agent(s) that are not wired to it
-unused_nhi         low       env:NOTION_TOKEN      codex       wired to codex but never observed in use
-unused_nhi         low       env:SLACK_BOT_TOKEN   codex       wired to codex but never observed in use
+RISK               SEVERITY  NHI                   AGENTS                               DETAIL
+token_passthrough  high      env:GITHUB_PAT_CODER  root_agent                           credential reached through 1 delegating agent(s) that are not wired to it
+token_passthrough  high      env:NOTION_TOKEN      coder_agent,root_agent               credential reached through 2 delegating agent(s) that are not wired to it
+token_passthrough  high      env:SLACK_BOT_TOKEN   coder_agent,notion_agent,root_agent  credential reached through 3 delegating agent(s) that are not wired to it

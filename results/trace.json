@@ -1,6 +1,70 @@
 {
   "edges": [
     {
+      "nhi": "env:GITHUB_PAT_CODER",
+      "agent": "coder_agent",
+      "path": "root_agent \u003e coder_agent \u003e mcp:github/issue_write",
+      "use": "implicit",
+      "calls": 1,
+      "first_seen": "2026-11-14T15:23:57.339190627Z",
+      "last_seen": "2026-11-14T15:23:57.339190627Z",
+      "inferred": true
+    },
+    {
+      "nhi": "env:GITHUB_PAT_CODER",
+      "agent": "coder_agent",
+      "path": "root_agent \u003e coder_agent \u003e mcp:github/list_issues",
+      "use": "implicit",
+      "calls": 1,
+      "first_seen": "2026-11-15T12:43:13.582261921Z",
+      "last_seen": "2026-11-15T12:43:13.582261921Z",
+      "inferred": true
+    },
+    {
+      "nhi": "env:GITHUB_PAT_CODER",
+      "agent": "root_agent",
+      "path": "root_agent \u003e coder_agent \u003e mcp:github/issue_write",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-14T15:23:57.339190627Z",
+      "last_seen": "2026-11-14T15:23:57.339190627Z",
+      "inferred": true
+    },
+    {
+      "nhi": "env:GITHUB_PAT_CODER",
+      "agent": "root_agent",
+      "path": "root_agent \u003e coder_agent \u003e mcp:github/list_issues",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-15T12:43:13.582261921Z",
+      "last_seen": "2026-11-15T12:43:13.582261921Z",
+      "inferred": true
+    },
+    {
+      "nhi": "fp:383105a92102",
+      "agent": "coder_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e mcp:notion/API-post-search",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:03:38.781634468Z",
+      "last_seen": "2026-11-15T13:03:38.781634468Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:NOTION_TOKEN"
+    },
+    {
+      "nhi": "fp:383105a92102",
+      "agent": "coder_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e mcp:notion/API-retrieve-page-markdown",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:03:41.935268647Z",
+      "last_seen": "2026-11-15T13:03:41.935268647Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:NOTION_TOKEN"
+    },
+    {
       "nhi": "fp:383105a92102",
       "agent": "codex",
       "path": "codex \u003e mcp:notion/API-post-search",
@@ -9,6 +73,98 @@
       "first_seen": "2026-11-15T07:57:46.713986064Z",
       "last_seen": "2026-11-15T07:57:46.713986064Z",
       "inferred": false
+    },
+    {
+      "nhi": "fp:383105a92102",
+      "agent": "notion_agent",
+      "path": "notion_agent \u003e mcp:notion/API-post-search",
+      "use": "direct",
+      "calls": 3,
+      "first_seen": "2026-11-15T09:53:45.4063663Z",
+      "last_seen": "2026-11-15T13:03:38.78237363Z",
+      "inferred": false
+    },
+    {
+      "nhi": "fp:383105a92102",
+      "agent": "notion_agent",
+      "path": "notion_agent \u003e mcp:notion/API-retrieve-page-markdown",
+      "use": "direct",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:03:41.936070016Z",
+      "last_seen": "2026-11-15T13:03:41.936070016Z",
+      "inferred": false
+    },
+    {
+      "nhi": "fp:383105a92102",
+      "agent": "notion_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e mcp:notion/API-post-search",
+      "use": "implicit",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:03:38.781634468Z",
+      "last_seen": "2026-11-15T13:03:38.781634468Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:NOTION_TOKEN"
+    },
+    {
+      "nhi": "fp:383105a92102",
+      "agent": "notion_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e mcp:notion/API-retrieve-page-markdown",
+      "use": "implicit",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:03:41.935268647Z",
+      "last_seen": "2026-11-15T13:03:41.935268647Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:NOTION_TOKEN"
+    },
+    {
+      "nhi": "fp:383105a92102",
+      "agent": "root_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e mcp:notion/API-post-search",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:03:38.781634468Z",
+      "last_seen": "2026-11-15T13:03:38.781634468Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:NOTION_TOKEN"
+    },
+    {
+      "nhi": "fp:383105a92102",
+      "agent": "root_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e mcp:notion/API-retrieve-page-markdown",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:03:41.935268647Z",
+      "last_seen": "2026-11-15T13:03:41.935268647Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:NOTION_TOKEN"
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "coder_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e slack_agent \u003e mcp:slack/slack_list_channels",
+      "use": "delegated",
+      "calls": 2,
+      "first_seen": "2026-11-15T13:04:56.949749897Z",
+      "last_seen": "2026-11-15T13:07:06.239948467Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:SLACK_BOT_TOKEN"
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "coder_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e slack_agent \u003e mcp:slack/slack_post_message",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:09:05.816271551Z",
+      "last_seen": "2026-11-15T13:09:05.816271551Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:SLACK_BOT_TOKEN"
     },
     {
       "nhi": "fp:7c32ae926d88",
@@ -38,6 +194,118 @@
       "calls": 2,
       "first_seen": "2026-11-15T08:05:26.529268804Z",
       "last_seen": "2026-11-15T08:06:34.168724546Z",
+      "inferred": false
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "notion_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e slack_agent \u003e mcp:slack/slack_list_channels",
+      "use": "delegated",
+      "calls": 2,
+      "first_seen": "2026-11-15T13:04:56.949749897Z",
+      "last_seen": "2026-11-15T13:07:06.239948467Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:SLACK_BOT_TOKEN"
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "notion_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e slack_agent \u003e mcp:slack/slack_post_message",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:09:05.816271551Z",
+      "last_seen": "2026-11-15T13:09:05.816271551Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:SLACK_BOT_TOKEN"
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "root_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e slack_agent \u003e mcp:slack/slack_list_channels",
+      "use": "delegated",
+      "calls": 2,
+      "first_seen": "2026-11-15T13:04:56.949749897Z",
+      "last_seen": "2026-11-15T13:07:06.239948467Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:SLACK_BOT_TOKEN"
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "root_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e slack_agent \u003e mcp:slack/slack_post_message",
+      "use": "delegated",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:09:05.816271551Z",
+      "last_seen": "2026-11-15T13:09:05.816271551Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:SLACK_BOT_TOKEN"
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "slack_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e slack_agent \u003e mcp:slack/slack_list_channels",
+      "use": "implicit",
+      "calls": 2,
+      "first_seen": "2026-11-15T13:04:56.949749897Z",
+      "last_seen": "2026-11-15T13:07:06.239948467Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:SLACK_BOT_TOKEN"
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "slack_agent",
+      "path": "root_agent \u003e coder_agent \u003e notion_agent \u003e slack_agent \u003e mcp:slack/slack_post_message",
+      "use": "implicit",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:09:05.816271551Z",
+      "last_seen": "2026-11-15T13:09:05.816271551Z",
+      "inferred": true,
+      "reconciled": true,
+      "alias": "env:SLACK_BOT_TOKEN"
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "slack_agent",
+      "path": "slack_agent \u003e mcp:slack/slack_get_channel_history",
+      "use": "direct",
+      "calls": 1,
+      "first_seen": "2026-11-15T09:55:20.789749313Z",
+      "last_seen": "2026-11-15T09:55:20.789749313Z",
+      "inferred": false
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "slack_agent",
+      "path": "slack_agent \u003e mcp:slack/slack_list_channels",
+      "use": "direct",
+      "calls": 3,
+      "first_seen": "2026-11-15T09:54:55.109518579Z",
+      "last_seen": "2026-11-15T13:07:06.240426597Z",
+      "inferred": false
+    },
+    {
+      "nhi": "fp:7c32ae926d88",
+      "agent": "slack_agent",
+      "path": "slack_agent \u003e mcp:slack/slack_post_message",
+      "use": "direct",
+      "calls": 1,
+      "first_seen": "2026-11-15T13:09:05.817041745Z",
+      "last_seen": "2026-11-15T13:09:05.817041745Z",
+      "inferred": false
+    },
+    {
+      "nhi": "fp:979b495122b7",
+      "agent": "coder_agent",
+      "path": "coder_agent \u003e mcp:github/list_issues",
+      "use": "direct",
+      "calls": 2,
+      "first_seen": "2026-11-15T09:53:19.946449337Z",
+      "last_seen": "2026-11-15T12:43:13.584566475Z",
       "inferred": false
     },
     {
@@ -101,54 +369,54 @@
       "agent": "coder_agent",
       "path": "coder_agent \u003e mcp:github/list_issues",
       "use": "direct",
-      "calls": 2,
+      "calls": 3,
       "first_seen": "2026-11-15T07:10:20.763481961Z",
-      "last_seen": "2026-11-15T07:21:27.640999491Z",
+      "last_seen": "2026-11-15T09:35:55.37713555Z",
       "inferred": false
-    },
-    {
-      "nhi": "fp:a67b34875d4a",
-      "agent": "coder_agent",
-      "path": "root_agent \u003e coder_agent \u003e mcp:github/issue_write",
-      "use": "implicit",
-      "calls": 1,
-      "first_seen": "2026-11-14T15:23:57.339190627Z",
-      "last_seen": "2026-11-14T15:23:57.339190627Z",
-      "inferred": true,
-      "reconciled": true,
-      "alias": "env:GITHUB_PAT_CODER"
-    },
-    {
-      "nhi": "fp:a67b34875d4a",
-      "agent": "root_agent",
-      "path": "root_agent \u003e coder_agent \u003e mcp:github/issue_write",
-      "use": "delegated",
-      "calls": 1,
-      "first_seen": "2026-11-14T15:23:57.339190627Z",
-      "last_seen": "2026-11-14T15:23:57.339190627Z",
-      "inferred": true,
-      "reconciled": true,
-      "alias": "env:GITHUB_PAT_CODER"
     }
   ],
   "risks": [
     {
       "kind": "token_passthrough",
       "severity": "high",
-      "nhi": "fp:a67b34875d4a",
+      "nhi": "env:GITHUB_PAT_CODER",
       "agents": [
         "root_agent"
       ],
       "detail": "credential reached through 1 delegating agent(s) that are not wired to it"
+    },
+    {
+      "kind": "token_passthrough",
+      "severity": "high",
+      "nhi": "fp:383105a92102",
+      "agents": [
+        "coder_agent",
+        "root_agent"
+      ],
+      "detail": "credential reached through 2 delegating agent(s) that are not wired to it"
+    },
+    {
+      "kind": "token_passthrough",
+      "severity": "high",
+      "nhi": "fp:7c32ae926d88",
+      "agents": [
+        "coder_agent",
+        "notion_agent",
+        "root_agent"
+      ],
+      "detail": "credential reached through 3 delegating agent(s) that are not wired to it"
+    },
+    {
+      "kind": "unwired_nhi",
+      "severity": "high",
+      "nhi": "fp:979b495122b7",
+      "agents": [
+        "coder_agent"
+      ],
+      "detail": "coder_agent used a credential it is not wired to"
     }
   ],
   "reconciled": [
-    {
-      "reference": "env:GITHUB_PAT_CODER",
-      "fingerprint": "fp:a67b34875d4a",
-      "agent": "coder_agent",
-      "server": "github"
-    },
     {
       "reference": "env:GITHUB_PERSONAL_ACCESS_TOKEN",
       "fingerprint": "fp:979b495122b7",
@@ -158,17 +426,17 @@
     {
       "reference": "env:NOTION_TOKEN",
       "fingerprint": "fp:383105a92102",
-      "agent": "codex",
+      "agent": "notion_agent",
       "server": "notion"
     },
     {
       "reference": "env:SLACK_BOT_TOKEN",
       "fingerprint": "fp:7c32ae926d88",
-      "agent": "codex",
+      "agent": "slack_agent",
       "server": "slack"
     }
   ],
-  "sessions": 7,
-  "events": 20,
+  "sessions": 12,
+  "events": 49,
   "partial": false
 }

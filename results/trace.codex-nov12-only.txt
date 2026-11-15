@@ -1,0 +1,8 @@
+NHI                               AGENT  USE       CALLS  INFERRED  FIRST SEEN (UTC)     LAST SEEN (UTC)      PATH
+env:GITHUB_PERSONAL_ACCESS_TOKEN  codex  implicit  1      false     2026-11-12 15:05:27  2026-11-12 15:05:27  codex > mcp:github/get_me
+env:GITHUB_PERSONAL_ACCESS_TOKEN  codex  implicit  1      false     2026-11-12 15:05:34  2026-11-12 15:05:34  codex > mcp:github/issue_write
+env:GITHUB_PERSONAL_ACCESS_TOKEN  codex  implicit  1      false     2026-11-12 15:05:30  2026-11-12 15:05:30  codex > mcp:github/search_issues
+
+RISK        SEVERITY  NHI                  AGENTS  DETAIL
+unused_nhi  low       env:NOTION_TOKEN     codex   wired to codex but never observed in use
+unused_nhi  low       env:SLACK_BOT_TOKEN  codex   wired to codex but never observed in use

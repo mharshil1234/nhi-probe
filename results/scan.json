@@ -57,6 +57,43 @@
       "Provider": "",
       "Tools": null,
       "ConfigPath": "captures/codex_config.toml"
+    },
+    {
+      "Agent": "notion_agent",
+      "Server": "notion",
+      "Transport": "stdio",
+      "URL": "",
+      "EnvVar": "NOTION_TOKEN",
+      "Resolution": "env_name_resolved",
+      "Fingerprint": "",
+      "Masked": "",
+      "Provider": "",
+      "Tools": [
+        "API-get-block-children",
+        "API-get-self",
+        "API-post-search",
+        "API-retrieve-a-page",
+        "API-retrieve-page-markdown"
+      ],
+      "ConfigPath": "captures/adk_notion_agent.py"
+    },
+    {
+      "Agent": "slack_agent",
+      "Server": "slack",
+      "Transport": "stdio",
+      "URL": "",
+      "EnvVar": "SLACK_BOT_TOKEN",
+      "Resolution": "env_name_resolved",
+      "Fingerprint": "",
+      "Masked": "",
+      "Provider": "",
+      "Tools": [
+        "slack_get_channel_history",
+        "slack_get_thread_replies",
+        "slack_list_channels",
+        "slack_post_message"
+      ],
+      "ConfigPath": "captures/adk_slack_agent.py"
     }
   ],
   "secrets": null,
