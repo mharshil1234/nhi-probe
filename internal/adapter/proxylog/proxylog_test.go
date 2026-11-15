@@ -3,9 +3,11 @@ package proxylog
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/mharshil1234/nhi-probe/internal/adapter"
 	"github.com/mharshil1234/nhi-probe/internal/event"
@@ -94,4 +96,31 @@ func TestSourceName(t *testing.T) {
 	if got := New("x").Name(); got != "proxy-log" {
 		t.Errorf("Name() = %q, want proxy-log", got)
 	}
+}
+
+func TestEventsReturnsOnCancelWhileReadBlocks(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer writer.Close()
+	path := fmt.Sprintf("/dev/fd/%d", reader.Fd())
+	if _, statErr := os.Stat(path); statErr != nil {
+		t.Skipf("no /dev/fd on this platform: %v", statErr)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- NewWithWorkers(path, 2).Events(ctx, func(event.Event) error { return nil })
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("Events() stayed blocked on an idle pipe after cancel")
+	}
+	_ = reader.Close()
 }

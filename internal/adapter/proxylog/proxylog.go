@@ -45,7 +45,15 @@ func (s *Source) Events(ctx context.Context, emit func(event.Event) error) error
 		return fmt.Errorf("open proxy log %s: %w", s.path, err)
 	}
 	defer file.Close()
-	return s.decode(ctx, file, emit)
+	stopClosing := context.AfterFunc(ctx, func() { _ = file.Close() })
+	defer stopClosing()
+	if err := s.decode(ctx, file, emit); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return fmt.Errorf("read proxy log %s: %w", s.path, ctxErr)
+		}
+		return err
+	}
+	return nil
 }
 
 type batch struct {
