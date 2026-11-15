@@ -228,7 +228,7 @@ MCP reference server. That last figure was 475 MiB before the fix described in S
 ## Documents
 
 - **DOSSIER.md** — where credentials live across five agents, how they reach a call, what
-  each log proves and misses, signatures for eleven providers, and nine risks with two
+  each log proves and misses, signatures for eleven providers, and ten risks with six
   reproduced in the lab
 - **SCALING.md** — scan throughput at 1/2/4/8/16 workers and trace throughput at 1/4/8/16,
   peak memory, proxy latency against the official MCP reference server, CPU, heap and
@@ -236,6 +236,9 @@ MCP reference server. That last figure was 475 MiB before the fix described in S
   fixed with before-and-after numbers
 - **captures/** — redacted real lab data
 - **results/** — scan and trace output over those captures
+- **tools/demo/demo.fish** — the short commands used in the demo recording. Load it with
+  `source tools/demo/demo.fish`. Each `demo_*` command prints the exact command it runs,
+  then runs it, so the recording hides nothing behind a shortcut
 
 ## Repository layout
 
@@ -249,6 +252,7 @@ internal/proxy       stdio and Streamable HTTP MCP proxy
 internal/adapter     source adapters: codex, adk, proxylog
 internal/trace       pipeline, consumption graph, reconciliation, risks
 tools/               replay, loadtest and a concurrent MCP stub for scale runs
+tools/demo           fish helpers for the demo recording
 ```
 
 ## Adding a platform
